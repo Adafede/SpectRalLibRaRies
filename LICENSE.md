@@ -5,13 +5,13 @@ To view a copy of this license, visit http://creativecommons.org/licenses/by/4.0
 
 ## Attribution
 
-When using this work, please attribute to the respective sources as indicated in each dataset's `source` and `source_license` columns. See the package documentation for full provenance details.
+When using datasets from `SpectRalLibRaRies`, please attribute the original upstream providers corresponding to each dataset (`<library>_pos`, `<library>_neg`, `<library>_prepared`) and the `library` column. See the package documentation (`library_registry()` and dataset help pages) for provenance and DOIs.
 
 ### Source Licenses
 
-Each spectral library within SpectRalLibRaRies is provided under its original upstream license:
+Each spectral library within `SpectRalLibRaRies` is provided under its original upstream license:
 
-- **GNPS**: CC-BY-4.0 (with some CC0 spectra)
+- **GNPS**: CC-BY-4.0 / CC0
 - **MassBank**: CC0 / CC-BY-2.1-JP
 - **Merlin**: CC0
 - **MultiMS2**: CC0
@@ -19,4 +19,4 @@ Each spectral library within SpectRalLibRaRies is provided under its original up
 - **ISDB-NormanSusDat**: CC-BY (NIST SusDat)
 - **ISDB-Wikidata**: CC0
 
-Consult the `source_license` column in each `*_spectra` table for per-row attribution requirements.
+Consult `library_registry()$license` and the upstream dataset citations in `README.md` for attribution details.
