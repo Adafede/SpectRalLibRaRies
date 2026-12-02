@@ -1,3 +1,5 @@
+
+
 <!-- README.md is generated from README.qmd. Please edit that file -->
 
 # SpectRalLibRaRies
@@ -8,49 +10,73 @@
 experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 <!-- badges: end -->
 
-This package provides spectral libraries in R.
+`SpectRalLibRaRies` distributes harmonized MS/MS spectral libraries from
+seven public databases as portable base `data.frame` objects compatible
+with the *Spectra* package (`RforMassSpectrometry`).
 
-⚠️ This repository is not maintained and will not be except for extreme
-interest. It has just been opened for the sake of transparency.
+Related repositories:
+<https://github.com/taxonomicallyinformedannotation/tima-isdb-pos> and
+<https://github.com/taxonomicallyinformedannotation/tima-isdb-neg>.
 
-For now, the version of MassBank used and the Zenodo repository IDs are added
-manually to the file names. This might change in the future.
+## Shipped Datasets and Helpers
 
-Also look at <https://github.com/taxonomicallyinformedannotation/tima-isdb-pos>
-and <https://github.com/taxonomicallyinformedannotation/tima-isdb-neg>
+Each library listed in `library_registry()` is provided in three
+datasets:
+
+- `<prefix>_pos`: positive-polarity MS/MS spectra (38 columns, with `mz`
+  and `intensity` list columns)
+- `<prefix>_neg`: negative-polarity MS/MS spectra (38 columns, with `mz`
+  and `intensity` list columns)
+- `<prefix>_prepared`: distinct standardized structures (3 columns:
+  `structure_smiles`, `structure_smiles_no_stereo`, `organism_name`)
+
+Supported prefixes: `enveda180`, `gnps`, `massbank`, `merlin`,
+`multims2`, `isdbnormansusdat`, and `isdbwikidata`.
+
+Core helper functions:
+
+- `df_to_spectra()` / `spectra_to_df()`: convert between portable
+  `data.frame` tables and `Spectra` objects (`MsBackendMemory`)
+- `validate_spectra_df()` / `harmonize_spectra_df()`: validate
+  peak/metadata invariants and normalize metadata fields
+- `library_registry()` / `read_library_paths()`: inspect supported
+  libraries and upstream source configuration (`inst/paths.yaml`)
+- `prepare_spectral_library()` / `export_library_rda()`: download,
+  prepare via `tima`, and export `.rda` datasets
 
 ## Main Citations
 
 - The *RforMassSpectrometry* packages suite:
   <https://doi.org/10.3390/metabo12020173>
-- Enveda-180: <https://doi.org/10.5281/zenodo.20436851>,
+- Enveda-180: <https://doi.org/10.5281/zenodo.21346580>,
   <https://doi.org/10.26434/chemrxiv.15004319>
 - GNPS: <https://doi.org/10.5281/zenodo.11566051>,
   <https://doi.org/10.1038/nbt.3597>
 - MassBank: <https://doi.org/10.5281/zenodo.3378723>,
   <https://doi.org/10.1093/nar/gkaf1193>
-- Merlin: <https://doi.org/10.5281/zenodo.13911806>,
+- Merlin: <https://doi.org/10.5281/zenodo.16984129>,
   <https://doi.org/10.1038/s41592-025-02813-0>
-- MultiMS2: <https://doi.org/10.5281/zenodo.17417088>,
+- MultiMS2: <https://doi.org/10.5281/zenodo.17417089>,
   <https://doi.org/10.1093/gigascience/giag069>
-- ISDB-NormanSusDat: <https://zenodo.org/records/14854025>,
+- ISDB-NormanSusDat: <https://doi.org/10.5281/zenodo.14854025>,
   <https://doi.org/10.1007/s00216-025-06034-4>
-- ISDB-Wikidata: <https://doi.org/10.5281/zenodo.14887271>
+- ISDB-Wikidata: <https://doi.org/10.5281/zenodo.5607185>,
+  <https://doi.org/10.5281/zenodo.14887271>
 
 ## Additional software credits
 
-  | Package     | Version     | Citation                                                    |
-  | :---------- | :---------- | :---------------------------------------------------------- |
-  | base        | 4.6.0       | R Core Team (2026)                                          |
-  | BiocManager | 1.30.27     | Morgan and Ramos (2025)                                     |
-  | BiocVersion | 3.23.1      | Morgan (2025)                                               |
-  | knitr       | 1.51        | Xie (2014); Xie (2015); Xie (2025)                          |
-  | logger      | 0.4.2       | Daróczi and Wickham (2026)                                  |
-  | R.utils     | 2.13.0      | Bengtsson (2025)                                            |
-  | rmarkdown   | 2.31        | Xie et al. (2018); Xie et al. (2020); Allaire et al. (2026) |
-  | tidyverse   | 2.0.0       | Wickham et al. (2019)                                       |
-  | tima        | 2.13.0.9000 | Rutz et al. (2019); Rutz and Allard (2026)                  |
-  | yaml        | 2.3.12      | Stephens and Simonov (2025)                                 |
+| Package | Version | Citation |
+|:---|:---|:---|
+| base | 4.6.2 | R Core Team (2026) |
+| BiocManager | 1.30.27 | Morgan and Ramos (2025) |
+| BiocVersion | 3.23.1 | Morgan (2025) |
+| knitr | 1.52 | Xie (2014); Xie (2015); Xie (2026) |
+| logger | 0.4.3 | Daróczi and Wickham (2026) |
+| rmarkdown | 2.32 | Xie et al. (2018); Xie et al. (2020); Allaire et al. (2026) |
+| Spectra | 1.22.2 | Rainer et al. (2022) |
+| testthat | 3.3.2 | Wickham (2011) |
+| tima | 2.13.0.9000 | Rutz et al. (2019); Rutz and Allard (2026) |
+| yaml | 2.3.12 | Stephens and Simonov (2025) |
 
 <div id="refs" class="references csl-bib-body hanging-indent">
 
@@ -59,13 +85,6 @@ and <https://github.com/taxonomicallyinformedannotation/tima-isdb-neg>
 Allaire, JJ, Yihui Xie, Christophe Dervieux, et al. 2026.
 *<span class="nocase">rmarkdown</span>: Dynamic Documents for r*.
 <https://github.com/rstudio/rmarkdown>.
-
-</div>
-
-<div id="ref-Rutils" class="csl-entry">
-
-Bengtsson, Henrik. 2025. *<span class="nocase">R.utils</span>: Various
-Programming Utilities*. <https://doi.org/10.32614/CRAN.package.R.utils>.
 
 </div>
 
@@ -100,6 +119,14 @@ Computing*. R Foundation for Statistical Computing.
 
 </div>
 
+<div id="ref-Spectra" class="csl-entry">
+
+Rainer, Johannes, Andrea Vicini, Liesa Salzer, et al. 2022. “A Modular
+and Expandable Ecosystem for Metabolomics Data Annotation in r.”
+*Metabolites* 12: 173. <https://doi.org/10.3390/metabo12020173>.
+
+</div>
+
 <div id="ref-tima2026" class="csl-entry">
 
 Rutz, Adriano, and Pierre-Marie Allard. 2026.
@@ -125,11 +152,11 @@ Back*. <https://doi.org/10.32614/CRAN.package.yaml>.
 
 </div>
 
-<div id="ref-tidyverse" class="csl-entry">
+<div id="ref-testthat" class="csl-entry">
 
-Wickham, Hadley, Mara Averick, Jennifer Bryan, et al. 2019. “Welcome to
-the <span class="nocase">tidyverse</span>.” *Journal of Open Source
-Software* 4 (43): 1686. <https://doi.org/10.21105/joss.01686>.
+Wickham, Hadley. 2011. “<span class="nocase">testthat</span>: Get
+Started with Testing.” *The R Journal* 3: 5–10.
+<https://journal.r-project.org/articles/RJ-2011-002/>.
 
 </div>
 
@@ -149,9 +176,9 @@ Hall/CRC. <https://yihui.org/knitr/>.
 
 </div>
 
-<div id="ref-knitr2025" class="csl-entry">
+<div id="ref-knitr2026" class="csl-entry">
 
-Xie, Yihui. 2025. *<span class="nocase">knitr</span>: A General-Purpose
+Xie, Yihui. 2026. *<span class="nocase">knitr</span>: A General-Purpose
 Package for Dynamic Report Generation in R*. <https://yihui.org/knitr/>.
 
 </div>
@@ -159,14 +186,16 @@ Package for Dynamic Report Generation in R*. <https://yihui.org/knitr/>.
 <div id="ref-rmarkdown2018" class="csl-entry">
 
 Xie, Yihui, J. J. Allaire, and Garrett Grolemund. 2018. *R Markdown: The
-Definitive Guide*. Chapman; Hall/CRC. <https://yihui.org/rmarkdown/>.
+Definitive Guide*. Chapman; Hall/CRC.
+<https://pkg.yihui.org/rmarkdown-book/>.
 
 </div>
 
 <div id="ref-rmarkdown2020" class="csl-entry">
 
 Xie, Yihui, Christophe Dervieux, and Emily Riederer. 2020. *R Markdown
-Cookbook*. Chapman; Hall/CRC. <https://yihui.org/rmarkdown-cookbook>.
+Cookbook*. Chapman; Hall/CRC.
+<https://pkg.yihui.org/rmarkdown-cookbook/>.
 
 </div>
 
