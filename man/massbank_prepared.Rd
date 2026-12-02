@@ -3,22 +3,24 @@
 \docType{data}
 \name{massbank_prepared}
 \alias{massbank_prepared}
-\title{MassBank Prepared Table}
+\title{MassBank Prepared Structure Table}
 \format{
-A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+Same 3-column \code{data.frame} schema as \link{gnps_prepared}.
 }
 \source{
-MassBank database. See \url{https://www.massbank.jp/}
+MassBank database (\url{https://www.massbank.jp/}).
 }
 \usage{
-massbank_prepared
+data(massbank_prepared)
 }
 \description{
-A data.frame containing the prepared tabular MassBank metadata and spectrum
-annotations used to derive the shipped MassBank polarity-split datasets.
+Distinct chemical structure table extracted from MassBank during library
+preparation.
 }
 \examples{
+\donttest{
 data(massbank_prepared)
 head(massbank_prepared)
+}
 }
 \keyword{datasets}

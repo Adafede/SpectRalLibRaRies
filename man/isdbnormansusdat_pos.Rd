@@ -5,21 +5,22 @@
 \alias{isdbnormansusdat_pos}
 \title{ISDB NormanSusDat Spectral Library - Positive Polarity}
 \format{
-A data.frame with one row per spectrum
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
 \doi{10.5281/zenodo.14854025}
 }
 \usage{
-isdbnormansusdat_pos
+data(isdbnormansusdat_pos)
 }
 \description{
-A data.frame containing metadata and spectra from ISDB NormanSusDat
-(positive polarity), a comprehensive MS/MS database. Peaks are stored as
-list columns.
+Harmonized MS/MS metadata and peak list columns from ISDB NormanSusDat
+(positive polarity).
 }
 \examples{
+\donttest{
 data(isdbnormansusdat_pos)
-head(isdbnormansusdat_pos)
+nrow(isdbnormansusdat_pos)
+}
 }
 \keyword{datasets}

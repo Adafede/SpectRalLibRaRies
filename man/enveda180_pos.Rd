@@ -5,20 +5,22 @@
 \alias{enveda180_pos}
 \title{Enveda-180 Spectral Library - Positive Polarity}
 \format{
-A data.frame with one row per spectrum
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
-\doi{10.5281/zenodo.20436851}
+\doi{10.5281/zenodo.21346580}
 }
 \usage{
-enveda180_pos
+data(enveda180_pos)
 }
 \description{
-A data.frame containing metadata and spectra from Enveda-180 (positive polarity),
-a curated MS/MS spectral library. Peaks are stored as list columns.
+Harmonized MS/MS metadata and peak list columns from Enveda-180 (positive
+polarity).
 }
 \examples{
+\donttest{
 data(enveda180_pos)
-head(enveda180_pos)
+nrow(enveda180_pos)
+}
 }
 \keyword{datasets}

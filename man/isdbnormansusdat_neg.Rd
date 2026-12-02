@@ -5,20 +5,22 @@
 \alias{isdbnormansusdat_neg}
 \title{ISDB NormanSusDat Spectral Library - Negative Polarity}
 \format{
-Same as \code{isdbnormansusdat_pos}
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
 \doi{10.5281/zenodo.14854025}
 }
 \usage{
-isdbnormansusdat_neg
+data(isdbnormansusdat_neg)
 }
 \description{
-A data.frame containing metadata and spectra from ISDB NormanSusDat
+Harmonized MS/MS metadata and peak list columns from ISDB NormanSusDat
 (negative polarity).
 }
 \examples{
+\donttest{
 data(isdbnormansusdat_neg)
-head(isdbnormansusdat_neg)
+nrow(isdbnormansusdat_neg)
+}
 }
 \keyword{datasets}

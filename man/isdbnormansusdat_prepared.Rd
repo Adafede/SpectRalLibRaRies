@@ -3,22 +3,24 @@
 \docType{data}
 \name{isdbnormansusdat_prepared}
 \alias{isdbnormansusdat_prepared}
-\title{ISDB NormanSusDat Prepared Table}
+\title{ISDB NormanSusDat Prepared Structure Table}
 \format{
-A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+Same 3-column \code{data.frame} schema as \link{gnps_prepared}.
 }
 \source{
 \doi{10.5281/zenodo.14854025}
 }
 \usage{
-isdbnormansusdat_prepared
+data(isdbnormansusdat_prepared)
 }
 \description{
-A data.frame containing the prepared tabular ISDB NormanSusDat metadata and
-spectrum annotations used to derive the shipped polarity-split datasets.
+Distinct chemical structure table extracted from ISDB NormanSusDat during
+library preparation.
 }
 \examples{
+\donttest{
 data(isdbnormansusdat_prepared)
 head(isdbnormansusdat_prepared)
+}
 }
 \keyword{datasets}

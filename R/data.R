@@ -1,342 +1,470 @@
 #' GNPS Spectral Library - Positive Polarity
 #'
-#' A data.frame containing metadata and spectra from the Global Natural Products
-#' Social Molecular Networking (GNPS) database (positive polarity). Peaks (m/z
-#' and intensity values) are stored as list columns for compatibility with Spectra
-#' objects.
+#' Harmonized MS/MS metadata and peak list columns from the Global Natural
+#' Products Social Molecular Networking (GNPS) database (positive polarity).
 #'
-#' @format A data.frame with one row per spectrum and columns including:
-#'   \describe{
-#'     \item{compound_name}{Character. Compound name}
-#'     \item{inchikey}{Character. InChIKey identifier}
-#'     \item{smiles}{Character. SMILES string}
-#'     \item{precursor_mz}{Numeric. Precursor m/z}
-#'     \item{adduct}{Character. Adduct ion form}
-#'     \item{polarity}{Character. Ionization polarity}
-#'     \item{ms_level}{Integer. MS level (typically 2)}
-#'     \item{collision_energy}{Character. Collision energy}
-#'     \item{instrument}{Character. Mass spectrometer instrument}
-#'     \item{spectrum_id}{Character. Unique spectrum identifier}
-#'     \item{mz}{List of numeric. m/z values for each spectrum's peaks}
-#'     \item{intensity}{List of numeric. Intensity values for each spectrum's peaks}
-#'   }
+#' @name gnps_pos
+#' @docType data
+#' @usage data(gnps_pos)
+#' @keywords datasets
+#'
+#' @format A `data.frame` with 38 columns (one row per spectrum):
+#' \describe{
+#'   \item{msLevel, rtime, acquisitionNum, scanIndex}{Integer/numeric `Spectra`
+#'     scan metadata.}
+#'   \item{dataStorage, dataOrigin, centroided, smoothed}{Storage and signal
+#'     flags from `Spectra`.}
+#'   \item{polarity, precScanNum, precursorMz, precursorIntensity}{Precursor
+#'     and polarity fields from `Spectra`.}
+#'   \item{precursorCharge, collisionEnergy}{Integer charge and numeric
+#'     collision energy from `Spectra`.}
+#'   \item{isolationWindowLowerMz, isolationWindowTargetMz,
+#'     isolationWindowUpperMz}{Numeric isolation window bounds.}
+#'   \item{adduct, collision_energy, compound_id}{Character adduct, collision
+#'     energy label, and compound identifier.}
+#'   \item{inchi, inchi_no_stereo, name}{Character InChI strings and compound
+#'     name.}
+#'   \item{precursor_mz}{Numeric precursor m/z.}
+#'   \item{spectrum_id, splash, synonyms, library}{Character or list spectrum
+#'     identifier, SPLASH, synonyms, and source library name.}
+#'   \item{smiles, inchikey, molecular_formula, exact_mass}{Standardized
+#'     structure metadata from `tima`.}
+#'   \item{smiles_no_stereo, xlogp}{Flat SMILES and computed XLogP.}
+#'   \item{inchikey_connectivity_layer, inchikey_no_stereo}{First 14
+#'     characters and stereochemistry-stripped InChIKey.}
+#'   \item{mz}{List of numeric m/z vectors.}
+#'   \item{intensity}{List of numeric intensity vectors.}
+#' }
 #'
 #' @source \doi{10.5281/zenodo.11566051}
 #'
 #' @examples
+#' \donttest{
 #' data(gnps_pos)
-#' head(gnps_pos)
 #' nrow(gnps_pos)
-"gnps_pos"
+#' }
+NULL
 
 #' GNPS Spectral Library - Negative Polarity
 #'
-#' A data.frame containing metadata and spectra from the Global Natural Products
-#' Social Molecular Networking (GNPS) database (negative polarity). Peaks (m/z
-#' and intensity values) are stored as list columns for compatibility with Spectra
-#' objects.
+#' Harmonized MS/MS metadata and peak list columns from the Global Natural
+#' Products Social Molecular Networking (GNPS) database (negative polarity).
 #'
-#' @format Same as \code{gnps_pos}
+#' @name gnps_neg
+#' @docType data
+#' @usage data(gnps_neg)
+#' @keywords datasets
+#'
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
 #' @source \doi{10.5281/zenodo.11566051}
 #'
 #' @examples
+#' \donttest{
 #' data(gnps_neg)
-#' head(gnps_neg)
 #' nrow(gnps_neg)
-"gnps_neg"
+#' }
+NULL
 
 #' MassBank Spectral Library - Positive Polarity
 #'
-#' A data.frame containing metadata and spectra from MassBank (positive polarity),
-#' a publicly accessible database of mass spectra for small molecules. Peaks (m/z
-#' and intensity values) are stored as list columns.
+#' Harmonized MS/MS metadata and peak list columns from MassBank (positive
+#' polarity).
 #'
-#' @format A data.frame with one row per spectrum and columns including:
-#'   \describe{
-#'     \item{compound_name}{Character. Compound name}
-#'     \item{inchikey}{Character. InChIKey identifier}
-#'     \item{smiles}{Character. SMILES string}
-#'     \item{precursor_mz}{Numeric. Precursor m/z}
-#'     \item{adduct}{Character. Adduct ion form}
-#'     \item{polarity}{Character. Ionization polarity}
-#'     \item{ms_level}{Integer. MS level (typically 2)}
-#'     \item{collision_energy}{Character. Collision energy}
-#'     \item{instrument}{Character. Mass spectrometer instrument}
-#'     \item{spectrum_id}{Character. Unique spectrum identifier}
-#'     \item{mz}{List of numeric. m/z values for each spectrum's peaks}
-#'     \item{intensity}{List of numeric. Intensity values for each spectrum's peaks}
-#'   }
+#' @name massbank_pos
+#' @docType data
+#' @usage data(massbank_pos)
+#' @keywords datasets
 #'
-#' @source MassBank database. See \url{https://www.massbank.jp/}
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
+#'
+#' @source MassBank database (<https://www.massbank.jp/>).
 #'
 #' @examples
+#' \donttest{
 #' data(massbank_pos)
-#' head(massbank_pos)
-"massbank_pos"
+#' nrow(massbank_pos)
+#' }
+NULL
 
 #' MassBank Spectral Library - Negative Polarity
 #'
-#' A data.frame containing metadata and spectra from MassBank (negative polarity).
+#' Harmonized MS/MS metadata and peak list columns from MassBank (negative
+#' polarity).
 #'
-#' @format Same as \code{massbank_pos}
+#' @name massbank_neg
+#' @docType data
+#' @usage data(massbank_neg)
+#' @keywords datasets
 #'
-#' @source MassBank database. See \url{https://www.massbank.jp/}
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
+#'
+#' @source MassBank database (<https://www.massbank.jp/>).
 #'
 #' @examples
+#' \donttest{
 #' data(massbank_neg)
-#' head(massbank_neg)
-"massbank_neg"
+#' nrow(massbank_neg)
+#' }
+NULL
 
 #' Merlin Spectral Library - Positive Polarity
 #'
-#' A data.frame containing metadata and spectra from Merlin (positive polarity),
-#' a high-quality MS/MS spectral library. Peaks are stored as list columns.
+#' Harmonized MS/MS metadata and peak list columns from the Merlin library
+#' (positive polarity).
 #'
-#' @format A data.frame with one row per spectrum and columns similar to GNPS/MassBank
+#' @name merlin_pos
+#' @docType data
+#' @usage data(merlin_pos)
+#' @keywords datasets
 #'
-#' @source Merlin library (Zenodo)
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
+#'
+#' @source \doi{10.5281/zenodo.16984129}
 #'
 #' @examples
+#' \donttest{
 #' data(merlin_pos)
-#' head(merlin_pos)
-"merlin_pos"
+#' nrow(merlin_pos)
+#' }
+NULL
 
 #' Merlin Spectral Library - Negative Polarity
 #'
-#' A data.frame containing metadata and spectra from Merlin (negative polarity).
+#' Harmonized MS/MS metadata and peak list columns from the Merlin library
+#' (negative polarity).
 #'
-#' @format Same as \code{merlin_pos}
+#' @name merlin_neg
+#' @docType data
+#' @usage data(merlin_neg)
+#' @keywords datasets
 #'
-#' @source Merlin library (Zenodo)
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
+#'
+#' @source \doi{10.5281/zenodo.16984129}
 #'
 #' @examples
+#' \donttest{
 #' data(merlin_neg)
-#' head(merlin_neg)
-"merlin_neg"
+#' nrow(merlin_neg)
+#' }
+NULL
 
 #' MultiMS2 Spectral Library - Positive Polarity
 #'
-#' A data.frame containing metadata and spectra from MultiMS2 (positive polarity),
-#' an MS/MS spectral library. Peaks are stored as list columns.
+#' Harmonized MS/MS metadata and peak list columns from the MultiMS2 library
+#' (positive polarity).
 #'
-#' @format A data.frame with one row per spectrum and columns including:
-#'   \describe{
-#'     \item{compound_name}{Character. Compound name}
-#'     \item{inchikey}{Character. InChIKey identifier}
-#'     \item{smiles}{Character. SMILES string}
-#'     \item{precursor_mz}{Numeric. Precursor m/z}
-#'     \item{adduct}{Character. Adduct ion form}
-#'     \item{polarity}{Character. Ionization polarity}
-#'     \item{ms_level}{Integer. MS level (typically 2)}
-#'     \item{collision_energy}{Character. Collision energy}
-#'     \item{instrument}{Character. Mass spectrometer instrument}
-#'     \item{spectrum_id}{Character. Unique spectrum identifier}
-#'     \item{mz}{List of numeric. m/z values for each spectrum's peaks}
-#'     \item{intensity}{List of numeric. Intensity values for each spectrum's peaks}
-#'   }
+#' @name multims2_pos
+#' @docType data
+#' @usage data(multims2_pos)
+#' @keywords datasets
+#'
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
 #' @source \doi{10.5281/zenodo.17417089}
 #'
 #' @examples
+#' \donttest{
 #' data(multims2_pos)
-#' head(multims2_pos)
 #' nrow(multims2_pos)
-"multims2_pos"
+#' }
+NULL
 
 #' MultiMS2 Spectral Library - Negative Polarity
 #'
-#' A data.frame containing metadata and spectra from MultiMS2 (negative polarity).
+#' Harmonized MS/MS metadata and peak list columns from the MultiMS2 library
+#' (negative polarity).
 #'
-#' @format Same as \code{multims2_pos}
+#' @name multims2_neg
+#' @docType data
+#' @usage data(multims2_neg)
+#' @keywords datasets
+#'
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
 #' @source \doi{10.5281/zenodo.17417089}
 #'
 #' @examples
+#' \donttest{
 #' data(multims2_neg)
-#' head(multims2_neg)
-"multims2_neg"
+#' nrow(multims2_neg)
+#' }
+NULL
 
 #' Enveda-180 Spectral Library - Positive Polarity
 #'
-#' A data.frame containing metadata and spectra from Enveda-180 (positive polarity),
-#' a curated MS/MS spectral library. Peaks are stored as list columns.
+#' Harmonized MS/MS metadata and peak list columns from Enveda-180 (positive
+#' polarity).
 #'
-#' @format A data.frame with one row per spectrum
+#' @name enveda180_pos
+#' @docType data
+#' @usage data(enveda180_pos)
+#' @keywords datasets
 #'
-#' @source \doi{10.5281/zenodo.20436851}
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
+#'
+#' @source \doi{10.5281/zenodo.21346580}
 #'
 #' @examples
+#' \donttest{
 #' data(enveda180_pos)
-#' head(enveda180_pos)
-"enveda180_pos"
+#' nrow(enveda180_pos)
+#' }
+NULL
 
 #' Enveda-180 Spectral Library - Negative Polarity
 #'
-#' A data.frame containing metadata and spectra from Enveda-180 (negative polarity).
+#' Harmonized MS/MS metadata and peak list columns from Enveda-180 (negative
+#' polarity).
 #'
-#' @format Same as \code{enveda180_pos}
+#' @name enveda180_neg
+#' @docType data
+#' @usage data(enveda180_neg)
+#' @keywords datasets
 #'
-#' @source \doi{10.5281/zenodo.20436851}
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
+#'
+#' @source \doi{10.5281/zenodo.21346580}
 #'
 #' @examples
+#' \donttest{
 #' data(enveda180_neg)
-#' head(enveda180_neg)
-"enveda180_neg"
+#' nrow(enveda180_neg)
+#' }
+NULL
 
 #' ISDB NormanSusDat Spectral Library - Positive Polarity
 #'
-#' A data.frame containing metadata and spectra from ISDB NormanSusDat
-#' (positive polarity), a comprehensive MS/MS database. Peaks are stored as
-#' list columns.
+#' Harmonized MS/MS metadata and peak list columns from ISDB NormanSusDat
+#' (positive polarity).
 #'
-#' @format A data.frame with one row per spectrum
+#' @name isdbnormansusdat_pos
+#' @docType data
+#' @usage data(isdbnormansusdat_pos)
+#' @keywords datasets
+#'
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
 #' @source \doi{10.5281/zenodo.14854025}
 #'
 #' @examples
+#' \donttest{
 #' data(isdbnormansusdat_pos)
-#' head(isdbnormansusdat_pos)
-"isdbnormansusdat_pos"
+#' nrow(isdbnormansusdat_pos)
+#' }
+NULL
 
 #' ISDB NormanSusDat Spectral Library - Negative Polarity
 #'
-#' A data.frame containing metadata and spectra from ISDB NormanSusDat
+#' Harmonized MS/MS metadata and peak list columns from ISDB NormanSusDat
 #' (negative polarity).
 #'
-#' @format Same as \code{isdbnormansusdat_pos}
+#' @name isdbnormansusdat_neg
+#' @docType data
+#' @usage data(isdbnormansusdat_neg)
+#' @keywords datasets
+#'
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
 #' @source \doi{10.5281/zenodo.14854025}
 #'
 #' @examples
+#' \donttest{
 #' data(isdbnormansusdat_neg)
-#' head(isdbnormansusdat_neg)
-"isdbnormansusdat_neg"
+#' nrow(isdbnormansusdat_neg)
+#' }
+NULL
 
 #' ISDB Wikidata Spectral Library - Positive Polarity
 #'
-#' A data.frame containing metadata and spectra from ISDB Wikidata
-#' (positive polarity), a community-curated MS/MS spectral database.
-#' Peaks are stored as list columns.
+#' Harmonized MS/MS metadata and peak list columns from ISDB Wikidata (positive
+#' polarity).
 #'
-#' @format A data.frame with one row per spectrum
+#' @name isdbwikidata_pos
+#' @docType data
+#' @usage data(isdbwikidata_pos)
+#' @keywords datasets
+#'
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
 #' @source \doi{10.5281/zenodo.5607185}
 #'
 #' @examples
+#' \donttest{
 #' data(isdbwikidata_pos)
-#' head(isdbwikidata_pos)
-"isdbwikidata_pos"
+#' nrow(isdbwikidata_pos)
+#' }
+NULL
 
 #' ISDB Wikidata Spectral Library - Negative Polarity
 #'
-#' A data.frame containing metadata and spectra from ISDB Wikidata
-#' (negative polarity).
+#' Harmonized MS/MS metadata and peak list columns from ISDB Wikidata (negative
+#' polarity).
 #'
-#' @format Same as \code{isdbwikidata_pos}
+#' @name isdbwikidata_neg
+#' @docType data
+#' @usage data(isdbwikidata_neg)
+#' @keywords datasets
+#'
+#' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
 #' @source \doi{10.5281/zenodo.5607185}
 #'
 #' @examples
+#' \donttest{
 #' data(isdbwikidata_neg)
-#' head(isdbwikidata_neg)
-"isdbwikidata_neg"
+#' nrow(isdbwikidata_neg)
+#' }
+NULL
 
-#' GNPS Prepared Table
+#' GNPS Prepared Structure Table
 #'
-#' A data.frame containing the prepared tabular GNPS metadata and spectrum
-#' annotations used to derive the shipped GNPS polarity-split datasets.
+#' Distinct chemical structure table extracted from GNPS during library
+#' preparation for structure-organism pair (SOP) workflows.
 #'
-#' @format A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+#' @name gnps_prepared
+#' @docType data
+#' @usage data(gnps_prepared)
+#' @keywords datasets
+#'
+#' @format A `data.frame` with 3 columns:
+#' \describe{
+#'   \item{structure_smiles}{Character. Standardized SMILES.}
+#'   \item{structure_smiles_no_stereo}{Character. Flat SMILES.}
+#'   \item{organism_name}{Logical or character. Organism name (`NA` when
+#'     unassigned).}
+#' }
 #'
 #' @source \doi{10.5281/zenodo.11566051}
 #'
 #' @examples
+#' \donttest{
 #' data(gnps_prepared)
 #' head(gnps_prepared)
-"gnps_prepared"
+#' }
+NULL
 
-#' MassBank Prepared Table
+#' MassBank Prepared Structure Table
 #'
-#' A data.frame containing the prepared tabular MassBank metadata and spectrum
-#' annotations used to derive the shipped MassBank polarity-split datasets.
+#' Distinct chemical structure table extracted from MassBank during library
+#' preparation.
 #'
-#' @format A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+#' @name massbank_prepared
+#' @docType data
+#' @usage data(massbank_prepared)
+#' @keywords datasets
 #'
-#' @source MassBank database. See \url{https://www.massbank.jp/}
+#' @format Same 3-column `data.frame` schema as [gnps_prepared].
+#'
+#' @source MassBank database (<https://www.massbank.jp/>).
 #'
 #' @examples
+#' \donttest{
 #' data(massbank_prepared)
 #' head(massbank_prepared)
-"massbank_prepared"
+#' }
+NULL
 
-#' Merlin Prepared Table
+#' Merlin Prepared Structure Table
 #'
-#' A data.frame containing the prepared tabular Merlin metadata and spectrum
-#' annotations used to derive the shipped Merlin polarity-split datasets.
+#' Distinct chemical structure table extracted from Merlin during library
+#' preparation.
 #'
-#' @format A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+#' @name merlin_prepared
+#' @docType data
+#' @usage data(merlin_prepared)
+#' @keywords datasets
 #'
-#' @source Merlin library (Zenodo)
+#' @format Same 3-column `data.frame` schema as [gnps_prepared].
+#'
+#' @source \doi{10.5281/zenodo.16984129}
 #'
 #' @examples
+#' \donttest{
 #' data(merlin_prepared)
 #' head(merlin_prepared)
-"merlin_prepared"
+#' }
+NULL
 
-#' MultiMS2 Prepared Table
+#' MultiMS2 Prepared Structure Table
 #'
-#' A data.frame containing the prepared tabular MultiMS2 metadata and spectrum
-#' annotations used to derive the shipped MultiMS2 polarity-split datasets.
+#' Distinct chemical structure table extracted from MultiMS2 during library
+#' preparation.
 #'
-#' @format A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+#' @name multims2_prepared
+#' @docType data
+#' @usage data(multims2_prepared)
+#' @keywords datasets
+#'
+#' @format Same 3-column `data.frame` schema as [gnps_prepared].
 #'
 #' @source \doi{10.5281/zenodo.17417089}
 #'
 #' @examples
 #' data(multims2_prepared)
 #' head(multims2_prepared)
-"multims2_prepared"
+NULL
 
-#' Enveda-180 Prepared Table
+#' Enveda-180 Prepared Structure Table
 #'
-#' A data.frame containing the prepared tabular Enveda-180 metadata and
-#' spectrum annotations used to derive the shipped Enveda-180 polarity-split
-#' datasets.
+#' Distinct chemical structure table extracted from Enveda-180 during library
+#' preparation.
 #'
-#' @format A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+#' @name enveda180_prepared
+#' @docType data
+#' @usage data(enveda180_prepared)
+#' @keywords datasets
 #'
-#' @source \doi{10.5281/zenodo.20436851}
+#' @format Same 3-column `data.frame` schema as [gnps_prepared].
+#'
+#' @source \doi{10.5281/zenodo.21346580}
 #'
 #' @examples
+#' \donttest{
 #' data(enveda180_prepared)
 #' head(enveda180_prepared)
-"enveda180_prepared"
+#' }
+NULL
 
-#' ISDB NormanSusDat Prepared Table
+#' ISDB NormanSusDat Prepared Structure Table
 #'
-#' A data.frame containing the prepared tabular ISDB NormanSusDat metadata and
-#' spectrum annotations used to derive the shipped polarity-split datasets.
+#' Distinct chemical structure table extracted from ISDB NormanSusDat during
+#' library preparation.
 #'
-#' @format A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+#' @name isdbnormansusdat_prepared
+#' @docType data
+#' @usage data(isdbnormansusdat_prepared)
+#' @keywords datasets
+#'
+#' @format Same 3-column `data.frame` schema as [gnps_prepared].
 #'
 #' @source \doi{10.5281/zenodo.14854025}
 #'
 #' @examples
+#' \donttest{
 #' data(isdbnormansusdat_prepared)
 #' head(isdbnormansusdat_prepared)
-"isdbnormansusdat_prepared"
+#' }
+NULL
 
-#' ISDB Wikidata Prepared Table
+#' ISDB Wikidata Prepared Structure Table
 #'
-#' A data.frame containing the prepared tabular ISDB Wikidata metadata and
-#' spectrum annotations used to derive the shipped polarity-split datasets.
+#' Distinct chemical structure table extracted from ISDB Wikidata during
+#' library preparation.
 #'
-#' @format A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+#' @name isdbwikidata_prepared
+#' @docType data
+#' @usage data(isdbwikidata_prepared)
+#' @keywords datasets
+#'
+#' @format Same 3-column `data.frame` schema as [gnps_prepared].
 #'
 #' @source \doi{10.5281/zenodo.5607185}
 #'
 #' @examples
+#' \donttest{
 #' data(isdbwikidata_prepared)
 #' head(isdbwikidata_prepared)
-"isdbwikidata_prepared"
+#' }
+NULL

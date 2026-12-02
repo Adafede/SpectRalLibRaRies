@@ -3,22 +3,24 @@
 \docType{data}
 \name{merlin_prepared}
 \alias{merlin_prepared}
-\title{Merlin Prepared Table}
+\title{Merlin Prepared Structure Table}
 \format{
-A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+Same 3-column \code{data.frame} schema as \link{gnps_prepared}.
 }
 \source{
-Merlin library (Zenodo)
+\doi{10.5281/zenodo.16984129}
 }
 \usage{
-merlin_prepared
+data(merlin_prepared)
 }
 \description{
-A data.frame containing the prepared tabular Merlin metadata and spectrum
-annotations used to derive the shipped Merlin polarity-split datasets.
+Distinct chemical structure table extracted from Merlin during library
+preparation.
 }
 \examples{
+\donttest{
 data(merlin_prepared)
 head(merlin_prepared)
+}
 }
 \keyword{datasets}

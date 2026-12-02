@@ -3,22 +3,30 @@
 \docType{data}
 \name{gnps_prepared}
 \alias{gnps_prepared}
-\title{GNPS Prepared Table}
+\title{GNPS Prepared Structure Table}
 \format{
-A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+A \code{data.frame} with 3 columns:
+\describe{
+\item{structure_smiles}{Character. Standardized SMILES.}
+\item{structure_smiles_no_stereo}{Character. Flat SMILES.}
+\item{organism_name}{Logical or character. Organism name (\code{NA} when
+unassigned).}
+}
 }
 \source{
 \doi{10.5281/zenodo.11566051}
 }
 \usage{
-gnps_prepared
+data(gnps_prepared)
 }
 \description{
-A data.frame containing the prepared tabular GNPS metadata and spectrum
-annotations used to derive the shipped GNPS polarity-split datasets.
+Distinct chemical structure table extracted from GNPS during library
+preparation for structure-organism pair (SOP) workflows.
 }
 \examples{
+\donttest{
 data(gnps_prepared)
 head(gnps_prepared)
+}
 }
 \keyword{datasets}

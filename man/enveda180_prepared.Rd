@@ -3,23 +3,24 @@
 \docType{data}
 \name{enveda180_prepared}
 \alias{enveda180_prepared}
-\title{Enveda-180 Prepared Table}
+\title{Enveda-180 Prepared Structure Table}
 \format{
-A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+Same 3-column \code{data.frame} schema as \link{gnps_prepared}.
 }
 \source{
-\doi{10.5281/zenodo.20436851}
+\doi{10.5281/zenodo.21346580}
 }
 \usage{
-enveda180_prepared
+data(enveda180_prepared)
 }
 \description{
-A data.frame containing the prepared tabular Enveda-180 metadata and
-spectrum annotations used to derive the shipped Enveda-180 polarity-split
-datasets.
+Distinct chemical structure table extracted from Enveda-180 during library
+preparation.
 }
 \examples{
+\donttest{
 data(enveda180_prepared)
 head(enveda180_prepared)
+}
 }
 \keyword{datasets}

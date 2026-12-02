@@ -4,26 +4,33 @@
 \alias{df_to_spectra}
 \title{Convert data.frame back to Spectra object}
 \usage{
-df_to_spectra(df)
+df_to_spectra(df, validate = TRUE)
 }
 \arguments{
-\item{df}{A data.frame with metadata columns plus \code{mz} and \code{intensity}
-as list columns}
+\item{df}{A \code{data.frame} with metadata columns plus \code{mz} and \code{intensity} as
+list columns.}
+
+\item{validate}{Logical scalar (\code{TRUE} by default). When \code{TRUE}, validates
+peak structure with \code{\link[=validate_spectra_df]{validate_spectra_df()}} before constructing the
+\code{Spectra} object.}
 }
 \value{
-A Spectra object
+A \code{Spectra} object.
 }
 \description{
-Reconstructs a Spectra object from a portable data.frame format created by
-\code{spectra_to_df}. The data.frame must have \code{mz} and \code{intensity} columns
-(as lists) along with metadata columns.
+Reconstructs a \code{Spectra} object backed by \code{Spectra::MsBackendMemory()} from
+a portable \code{data.frame} containing \code{mz} and \code{intensity} list columns along
+with metadata columns.
 }
 \examples{
-\dontrun{
-  spectra_obj <- Spectra::Spectra(mgf_file, source = "MgfSqlite")
-  df <- spectra_to_df(spectra_obj)
-  spectra_obj_restored <- df_to_spectra(df)
-  identical(length(spectra_obj), length(spectra_obj_restored))
-}
+df <- data.frame(
+  compound_name = "Caffeine",
+  precursor_mz = 195.0877,
+  stringsAsFactors = FALSE
+)
+df$mz <- list(c(110.071, 138.066, 195.088))
+df$intensity <- list(c(40, 100, 80))
+sp <- df_to_spectra(df)
+length(sp)
 
 }

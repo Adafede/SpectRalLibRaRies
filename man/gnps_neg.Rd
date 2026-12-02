@@ -5,23 +5,22 @@
 \alias{gnps_neg}
 \title{GNPS Spectral Library - Negative Polarity}
 \format{
-Same as \code{gnps_pos}
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
 \doi{10.5281/zenodo.11566051}
 }
 \usage{
-gnps_neg
+data(gnps_neg)
 }
 \description{
-A data.frame containing metadata and spectra from the Global Natural Products
-Social Molecular Networking (GNPS) database (negative polarity). Peaks (m/z
-and intensity values) are stored as list columns for compatibility with Spectra
-objects.
+Harmonized MS/MS metadata and peak list columns from the Global Natural
+Products Social Molecular Networking (GNPS) database (negative polarity).
 }
 \examples{
+\donttest{
 data(gnps_neg)
-head(gnps_neg)
 nrow(gnps_neg)
+}
 }
 \keyword{datasets}

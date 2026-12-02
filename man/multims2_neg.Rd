@@ -5,19 +5,22 @@
 \alias{multims2_neg}
 \title{MultiMS2 Spectral Library - Negative Polarity}
 \format{
-Same as \code{multims2_pos}
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
 \doi{10.5281/zenodo.17417089}
 }
 \usage{
-multims2_neg
+data(multims2_neg)
 }
 \description{
-A data.frame containing metadata and spectra from MultiMS2 (negative polarity).
+Harmonized MS/MS metadata and peak list columns from the MultiMS2 library
+(negative polarity).
 }
 \examples{
+\donttest{
 data(multims2_neg)
-head(multims2_neg)
+nrow(multims2_neg)
+}
 }
 \keyword{datasets}

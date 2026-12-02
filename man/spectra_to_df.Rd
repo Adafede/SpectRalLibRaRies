@@ -7,23 +7,27 @@
 spectra_to_df(spectra)
 }
 \arguments{
-\item{spectra}{A Spectra object}
+\item{spectra}{A \code{Spectra} object.}
 }
 \value{
-A data.frame with metadata columns plus \code{mz} and \code{intensity}
-as list columns (one entry per spectrum)
+A \code{data.frame} with metadata columns plus \code{mz} and \code{intensity} as
+list columns (one entry per spectrum).
 }
 \description{
-Converts a Spectra object to a portable data.frame format where metadata
-columns are preserved and peaks (mz/intensity) are added as list columns.
-This format is ideal for distribution and can be easily converted back to
-a Spectra object.
+Converts a \code{Spectra} object to a plain \code{data.frame} where metadata columns
+are preserved and peak vectors (\code{mz} and \code{intensity}) are stored as list
+columns.
 }
 \examples{
-\dontrun{
-  spectra_obj <- Spectra::Spectra(mgf_file, source = "MgfSqlite")
-  df <- spectra_to_df(spectra_obj)
-  head(df)
-}
+df <- data.frame(
+  compound_name = "Caffeine",
+  precursor_mz = 195.0877,
+  stringsAsFactors = FALSE
+)
+df$mz <- list(c(110.071, 138.066, 195.088))
+df$intensity <- list(c(40, 100, 80))
+sp <- df_to_spectra(df)
+restored <- spectra_to_df(sp)
+nrow(restored)
 
 }

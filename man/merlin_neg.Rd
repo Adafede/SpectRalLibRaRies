@@ -5,19 +5,22 @@
 \alias{merlin_neg}
 \title{Merlin Spectral Library - Negative Polarity}
 \format{
-Same as \code{merlin_pos}
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
-Merlin library (Zenodo)
+\doi{10.5281/zenodo.16984129}
 }
 \usage{
-merlin_neg
+data(merlin_neg)
 }
 \description{
-A data.frame containing metadata and spectra from Merlin (negative polarity).
+Harmonized MS/MS metadata and peak list columns from the Merlin library
+(negative polarity).
 }
 \examples{
+\donttest{
 data(merlin_neg)
-head(merlin_neg)
+nrow(merlin_neg)
+}
 }
 \keyword{datasets}
