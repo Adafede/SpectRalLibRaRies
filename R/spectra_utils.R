@@ -40,6 +40,23 @@ validate_numeric_peaks <- function(col, col_name) {
   invisible(col)
 }
 
+validate_numeric_column <- function(x, col_name, predicate, detail) {
+  if (!is.numeric(x)) {
+    stop("Column '", col_name, "' must be numeric.", call. = FALSE)
+  }
+  if (any(is.nan(x) | (!is.na(x) & (!is.finite(x) | !predicate(x))))) {
+    stop(
+      "Non-NA values in '",
+      col_name,
+      "' must be ",
+      detail,
+      ".",
+      call. = FALSE
+    )
+  }
+  invisible(x)
+}
+
 validate_metadata_columns <- function(df) {
   required_meta <- c("precursor_mz", "adduct", "inchikey", "collision_energy")
   missing_meta <- setdiff(required_meta, names(df))
@@ -57,20 +74,12 @@ validate_metadata_columns <- function(df) {
     )
   }
 
-  pmz <- df$precursor_mz
-  if (!is.numeric(pmz)) {
-    stop("Column 'precursor_mz' must be numeric.", call. = FALSE)
-  }
-  pmz_valid <- pmz[!is.na(pmz)]
-  if (
-    length(pmz_valid) > 0L &&
-      (!all(is.finite(pmz_valid)) || any(pmz_valid <= 0))
-  ) {
-    stop(
-      "Non-NA values in 'precursor_mz' must be finite and strictly positive.",
-      call. = FALSE
-    )
-  }
+  validate_numeric_column(
+    df$precursor_mz,
+    col_name = "precursor_mz",
+    predicate = function(v) v > 0,
+    detail = "finite and strictly positive"
+  )
 
   ik <- df$inchikey
   if (!is.character(ik)) {
@@ -98,15 +107,12 @@ validate_metadata_columns <- function(df) {
 
   ce <- df$collision_energy
   if (is.numeric(ce)) {
-    ce_valid <- ce[!is.na(ce)]
-    if (
-      length(ce_valid) > 0L && (!all(is.finite(ce_valid)) || any(ce_valid < 0))
-    ) {
-      stop(
-        "Non-NA numeric values in 'collision_energy' must be finite and >= 0.",
-        call. = FALSE
-      )
-    }
+    validate_numeric_column(
+      ce,
+      col_name = "collision_energy",
+      predicate = function(v) v >= 0,
+      detail = "finite and >= 0"
+    )
   } else if (is.character(ce)) {
     ce_valid <- ce[!is.na(ce)]
     if (length(ce_valid) > 0L && !all(nzchar(trimws(ce_valid)))) {
@@ -124,55 +130,43 @@ validate_metadata_columns <- function(df) {
 
   if ("polarity" %in% names(df)) {
     pol <- df$polarity
-    pol_valid <- pol[!is.na(pol)]
-    if (length(pol_valid) > 0L) {
-      if (is.numeric(pol_valid)) {
-        if (!all(pol_valid %in% c(-1, 0, 1))) {
-          stop(
-            "Numeric values in 'polarity' must be in {-1, 0, 1}.",
-            call. = FALSE
-          )
-        }
-      } else if (is.character(pol_valid)) {
-        if (
+    if (is.numeric(pol)) {
+      validate_numeric_column(
+        pol,
+        col_name = "polarity",
+        predicate = function(v) v %in% c(-1, 0, 1),
+        detail = "in {-1, 0, 1}"
+      )
+    } else if (is.character(pol)) {
+      pol_valid <- pol[!is.na(pol)]
+      if (
+        length(pol_valid) > 0L &&
           !all(grepl(
             "^(pos|neg|positive|negative)$",
             pol_valid,
             ignore.case = TRUE
           ))
-        ) {
-          stop(
-            "Character values in 'polarity' must be positive/negative.",
-            call. = FALSE
-          )
-        }
-      } else {
+      ) {
         stop(
-          "Column 'polarity' must be numeric, integer, or character.",
+          "Character values in 'polarity' must be positive/negative.",
           call. = FALSE
         )
       }
+    } else if (!all(is.na(pol))) {
+      stop(
+        "Column 'polarity' must be numeric, integer, or character.",
+        call. = FALSE
+      )
     }
   }
 
   if ("precursorCharge" %in% names(df)) {
-    chg <- df$precursorCharge
-    if (!is.numeric(chg)) {
-      stop(
-        "Column 'precursorCharge' must be numeric or integer.",
-        call. = FALSE
-      )
-    }
-    chg_valid <- chg[!is.na(chg)]
-    if (
-      length(chg_valid) > 0L &&
-        (!all(is.finite(chg_valid)) || any(chg_valid == 0))
-    ) {
-      stop(
-        "Non-NA values in 'precursorCharge' must be finite and non-zero.",
-        call. = FALSE
-      )
-    }
+    validate_numeric_column(
+      df$precursorCharge,
+      col_name = "precursorCharge",
+      predicate = function(v) v != 0,
+      detail = "finite and non-zero"
+    )
   }
 
   invisible(df)
