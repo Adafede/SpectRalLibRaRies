@@ -42,8 +42,8 @@ Core helper functions:
   tables and `Spectra` objects (`MsBackendMemory`)
 - `validate_spectra_df()` / `harmonize_spectra_df()`: validate peak/metadata
   invariants and normalize metadata fields
-- `library_registry()` / `read_library_paths()`: inspect supported libraries
-  and upstream source configuration (`inst/paths.yaml`)
+- `library_registry()` / `read_library_paths()`: inspect supported libraries and
+  upstream source configuration (`inst/paths.yaml`)
 - `prepare_spectral_library()` / `export_library_rda()`: download, prepare via
   `tima`, and export `.rda` datasets
 
@@ -69,6 +69,7 @@ Core helper functions:
 ## Additional software credits
 
 ```{r}
+#| label: cite-packages
 #| echo: false
 #| message: false
 
