@@ -3,19 +3,19 @@
 \docType{data}
 \name{multims2_prepared}
 \alias{multims2_prepared}
-\title{MultiMS2 Prepared Table}
+\title{MultiMS2 Prepared Structure Table}
 \format{
-A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+Same 3-column \code{data.frame} schema as \link{gnps_prepared}.
 }
 \source{
 \doi{10.5281/zenodo.17417089}
 }
 \usage{
-multims2_prepared
+data(multims2_prepared)
 }
 \description{
-A data.frame containing the prepared tabular MultiMS2 metadata and spectrum
-annotations used to derive the shipped MultiMS2 polarity-split datasets.
+Distinct chemical structure table extracted from MultiMS2 during library
+preparation.
 }
 \examples{
 data(multims2_prepared)

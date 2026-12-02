@@ -5,37 +5,48 @@
 \alias{gnps_pos}
 \title{GNPS Spectral Library - Positive Polarity}
 \format{
-A data.frame with one row per spectrum and columns including:
+A \code{data.frame} with 38 columns (one row per spectrum):
 \describe{
-\item{compound_name}{Character. Compound name}
-\item{inchikey}{Character. InChIKey identifier}
-\item{smiles}{Character. SMILES string}
-\item{precursor_mz}{Numeric. Precursor m/z}
-\item{adduct}{Character. Adduct ion form}
-\item{polarity}{Character. Ionization polarity}
-\item{ms_level}{Integer. MS level (typically 2)}
-\item{collision_energy}{Character. Collision energy}
-\item{instrument}{Character. Mass spectrometer instrument}
-\item{spectrum_id}{Character. Unique spectrum identifier}
-\item{mz}{List of numeric. m/z values for each spectrum's peaks}
-\item{intensity}{List of numeric. Intensity values for each spectrum's peaks}
+\item{msLevel, rtime, acquisitionNum, scanIndex}{Integer/numeric \code{Spectra}
+scan metadata.}
+\item{dataStorage, dataOrigin, centroided, smoothed}{Storage and signal
+flags from \code{Spectra}.}
+\item{polarity, precScanNum, precursorMz, precursorIntensity}{Precursor
+and polarity fields from \code{Spectra}.}
+\item{precursorCharge, collisionEnergy}{Integer charge and numeric
+collision energy from \code{Spectra}.}
+\item{isolationWindowLowerMz, isolationWindowTargetMz,
+isolationWindowUpperMz}{Numeric isolation window bounds.}
+\item{adduct, collision_energy, compound_id}{Character adduct, collision
+energy label, and compound identifier.}
+\item{inchi, inchi_no_stereo, name}{Character InChI strings and compound
+name.}
+\item{precursor_mz}{Numeric precursor m/z.}
+\item{spectrum_id, splash, synonyms, library}{Character or list spectrum
+identifier, SPLASH, synonyms, and source library name.}
+\item{smiles, inchikey, molecular_formula, exact_mass}{Standardized
+structure metadata from \code{tima}.}
+\item{smiles_no_stereo, xlogp}{Flat SMILES and computed XLogP.}
+\item{inchikey_connectivity_layer, inchikey_no_stereo}{First 14
+characters and stereochemistry-stripped InChIKey.}
+\item{mz}{List of numeric m/z vectors.}
+\item{intensity}{List of numeric intensity vectors.}
 }
 }
 \source{
 \doi{10.5281/zenodo.11566051}
 }
 \usage{
-gnps_pos
+data(gnps_pos)
 }
 \description{
-A data.frame containing metadata and spectra from the Global Natural Products
-Social Molecular Networking (GNPS) database (positive polarity). Peaks (m/z
-and intensity values) are stored as list columns for compatibility with Spectra
-objects.
+Harmonized MS/MS metadata and peak list columns from the Global Natural
+Products Social Molecular Networking (GNPS) database (positive polarity).
 }
 \examples{
+\donttest{
 data(gnps_pos)
-head(gnps_pos)
 nrow(gnps_pos)
+}
 }
 \keyword{datasets}

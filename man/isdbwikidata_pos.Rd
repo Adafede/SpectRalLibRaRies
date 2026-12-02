@@ -5,21 +5,22 @@
 \alias{isdbwikidata_pos}
 \title{ISDB Wikidata Spectral Library - Positive Polarity}
 \format{
-A data.frame with one row per spectrum
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
 \doi{10.5281/zenodo.5607185}
 }
 \usage{
-isdbwikidata_pos
+data(isdbwikidata_pos)
 }
 \description{
-A data.frame containing metadata and spectra from ISDB Wikidata
-(positive polarity), a community-curated MS/MS spectral database.
-Peaks are stored as list columns.
+Harmonized MS/MS metadata and peak list columns from ISDB Wikidata (positive
+polarity).
 }
 \examples{
+\donttest{
 data(isdbwikidata_pos)
-head(isdbwikidata_pos)
+nrow(isdbwikidata_pos)
+}
 }
 \keyword{datasets}

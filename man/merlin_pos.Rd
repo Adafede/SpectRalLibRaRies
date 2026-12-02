@@ -5,20 +5,22 @@
 \alias{merlin_pos}
 \title{Merlin Spectral Library - Positive Polarity}
 \format{
-A data.frame with one row per spectrum and columns similar to GNPS/MassBank
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
-Merlin library (Zenodo)
+\doi{10.5281/zenodo.16984129}
 }
 \usage{
-merlin_pos
+data(merlin_pos)
 }
 \description{
-A data.frame containing metadata and spectra from Merlin (positive polarity),
-a high-quality MS/MS spectral library. Peaks are stored as list columns.
+Harmonized MS/MS metadata and peak list columns from the Merlin library
+(positive polarity).
 }
 \examples{
+\donttest{
 data(merlin_pos)
-head(merlin_pos)
+nrow(merlin_pos)
+}
 }
 \keyword{datasets}

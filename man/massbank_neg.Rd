@@ -5,19 +5,22 @@
 \alias{massbank_neg}
 \title{MassBank Spectral Library - Negative Polarity}
 \format{
-Same as \code{massbank_pos}
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
-MassBank database. See \url{https://www.massbank.jp/}
+MassBank database (\url{https://www.massbank.jp/}).
 }
 \usage{
-massbank_neg
+data(massbank_neg)
 }
 \description{
-A data.frame containing metadata and spectra from MassBank (negative polarity).
+Harmonized MS/MS metadata and peak list columns from MassBank (negative
+polarity).
 }
 \examples{
+\donttest{
 data(massbank_neg)
-head(massbank_neg)
+nrow(massbank_neg)
+}
 }
 \keyword{datasets}

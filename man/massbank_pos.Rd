@@ -5,35 +5,22 @@
 \alias{massbank_pos}
 \title{MassBank Spectral Library - Positive Polarity}
 \format{
-A data.frame with one row per spectrum and columns including:
-\describe{
-\item{compound_name}{Character. Compound name}
-\item{inchikey}{Character. InChIKey identifier}
-\item{smiles}{Character. SMILES string}
-\item{precursor_mz}{Numeric. Precursor m/z}
-\item{adduct}{Character. Adduct ion form}
-\item{polarity}{Character. Ionization polarity}
-\item{ms_level}{Integer. MS level (typically 2)}
-\item{collision_energy}{Character. Collision energy}
-\item{instrument}{Character. Mass spectrometer instrument}
-\item{spectrum_id}{Character. Unique spectrum identifier}
-\item{mz}{List of numeric. m/z values for each spectrum's peaks}
-\item{intensity}{List of numeric. Intensity values for each spectrum's peaks}
-}
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
-MassBank database. See \url{https://www.massbank.jp/}
+MassBank database (\url{https://www.massbank.jp/}).
 }
 \usage{
-massbank_pos
+data(massbank_pos)
 }
 \description{
-A data.frame containing metadata and spectra from MassBank (positive polarity),
-a publicly accessible database of mass spectra for small molecules. Peaks (m/z
-and intensity values) are stored as list columns.
+Harmonized MS/MS metadata and peak list columns from MassBank (positive
+polarity).
 }
 \examples{
+\donttest{
 data(massbank_pos)
-head(massbank_pos)
+nrow(massbank_pos)
+}
 }
 \keyword{datasets}

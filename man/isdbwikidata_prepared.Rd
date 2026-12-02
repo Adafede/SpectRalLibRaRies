@@ -3,22 +3,24 @@
 \docType{data}
 \name{isdbwikidata_prepared}
 \alias{isdbwikidata_prepared}
-\title{ISDB Wikidata Prepared Table}
+\title{ISDB Wikidata Prepared Structure Table}
 \format{
-A data.frame prepared by \code{tima::prepare_libraries_spectra()}.
+Same 3-column \code{data.frame} schema as \link{gnps_prepared}.
 }
 \source{
 \doi{10.5281/zenodo.5607185}
 }
 \usage{
-isdbwikidata_prepared
+data(isdbwikidata_prepared)
 }
 \description{
-A data.frame containing the prepared tabular ISDB Wikidata metadata and
-spectrum annotations used to derive the shipped polarity-split datasets.
+Distinct chemical structure table extracted from ISDB Wikidata during
+library preparation.
 }
 \examples{
+\donttest{
 data(isdbwikidata_prepared)
 head(isdbwikidata_prepared)
+}
 }
 \keyword{datasets}

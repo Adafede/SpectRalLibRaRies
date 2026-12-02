@@ -5,20 +5,22 @@
 \alias{isdbwikidata_neg}
 \title{ISDB Wikidata Spectral Library - Negative Polarity}
 \format{
-Same as \code{isdbwikidata_pos}
+Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
 \doi{10.5281/zenodo.5607185}
 }
 \usage{
-isdbwikidata_neg
+data(isdbwikidata_neg)
 }
 \description{
-A data.frame containing metadata and spectra from ISDB Wikidata
-(negative polarity).
+Harmonized MS/MS metadata and peak list columns from ISDB Wikidata (negative
+polarity).
 }
 \examples{
+\donttest{
 data(isdbwikidata_neg)
-head(isdbwikidata_neg)
+nrow(isdbwikidata_neg)
+}
 }
 \keyword{datasets}
