@@ -1,2 +1,4 @@
-# Test configuration for SpectRalLibRaRies
-# Run with: devtools::test() or devtools::test(filter = "schema")
+library(testthat)
+library(SpectRalLibRaRies)
+
+test_check("SpectRalLibRaRies")
