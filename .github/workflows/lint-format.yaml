@@ -28,13 +28,13 @@ jobs:
         uses: etiennebacher/setup-jarl@eabf7e572f2991d165059007531b9bbe2987e39c
 
       - name: Set up Tombi
-        uses: tombi-toml/setup-tombi@v1
+        uses: tombi-toml/setup-tombi@8db5783a902890d78c51007afcc16036e02c9f76 # v1.11.4
 
       - name: Check Tombi lints
         run: tombi lint .
 
       - name: Check Panache lints
-        uses: jolars/panache-action@v1
+        uses: jolars/panache-action@1b775d2d0f3fc7b24d65d85b8c917250673f69d6 # v1.1.0
         with:
           format: "false"
           lint: "true"
