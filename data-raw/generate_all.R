@@ -58,3 +58,8 @@ if (length(state$failed) > 0L) {
     call. = FALSE
   )
 }
+
+if (length(rda_files) > 0L) {
+  tools::add_datalist(".", force = TRUE)
+  message("Updated data/datalist.")
+}
