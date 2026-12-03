@@ -11,28 +11,49 @@ test_that("all 21 expected datasets are registered in the package index", {
   expect_true(all(expected %in% available))
 })
 
-test_that("representative polarity datasets satisfy spectral invariants", {
-  for (ds in c("multims2_neg", "multims2_pos")) {
-    df <- load_pkg_dataset(ds)
-    expect_identical(class(df), "data.frame")
-    expect_gt(nrow(df), 0L)
-    expect_true(all(lengths(df$mz) > 0L))
-    expect_identical(validate_spectra_df(df, check_metadata = TRUE), df)
+test_that("polarity datasets satisfy spectral invariants", {
+  reg <- library_registry()
+  full_tests <- identical(Sys.getenv("SPECTRAL_LIBRARIES_FULL_TESTS"), "true")
+  target_rows <- if (full_tests) {
+    seq_len(nrow(reg))
+  } else {
+    which(reg$dataset_prefix == "multims2")
+  }
 
-    if (endsWith(ds, "_pos")) {
-      expect_true(all(df$precursorCharge > 0L))
-    } else {
-      expect_true(all(df$precursorCharge < 0L))
+  for (i in target_rows) {
+    prefix <- reg$dataset_prefix[[i]]
+    nam_lib <- reg$nam_lib[[i]]
+    for (pol in c("pos", "neg")) {
+      ds <- paste0(prefix, "_", pol)
+      df <- load_pkg_dataset(ds)
+      expect_identical(class(df), "data.frame")
+      expect_gt(nrow(df), 0L)
+      expect_true(all(lengths(df$mz) > 0L))
+      expect_identical(validate_spectra_df(df, check_metadata = FALSE), df)
+
+      if (identical(pol, "pos")) {
+        expect_true(all(df$precursorCharge > 0L))
+      } else {
+        expect_true(all(df$precursorCharge < 0L))
+      }
+
+      if (identical(prefix, "multims2")) {
+        expect_identical(validate_spectra_df(df, check_metadata = TRUE), df)
+      }
+
+      harm <- harmonize_spectra_df(df, polarity = pol, library = nam_lib)
+      expect_identical(validate_spectra_df(harm, check_metadata = TRUE), harm)
+      rm(harm)
+
+      slice <- df[seq_len(min(25L, nrow(df))), , drop = FALSE]
+      sp <- df_to_spectra(slice)
+      restored <- spectra_to_df(sp)
+      expect_identical(nrow(restored), nrow(slice))
+      expect_identical(restored$mz, slice$mz)
+      expect_identical(restored$intensity, slice$intensity)
+      rm(df, slice, sp, restored)
+      gc(FALSE)
     }
-
-    slice <- df[seq_len(min(25L, nrow(df))), , drop = FALSE]
-    sp <- df_to_spectra(slice)
-    restored <- spectra_to_df(sp)
-    expect_identical(nrow(restored), nrow(slice))
-    expect_identical(restored$mz, slice$mz)
-    expect_identical(restored$intensity, slice$intensity)
-    rm(df, slice, sp, restored)
-    gc(FALSE)
   }
 })
 
