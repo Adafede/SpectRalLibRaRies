@@ -1,0 +1,119 @@
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      with_lfs:
+        description: Download Git LFS data blobs and run full R CMD check
+        required: false
+        default: false
+        type: boolean
+
+name: R-CMD-check
+
+permissions: read-all
+
+jobs:
+  lightweight-check:
+    name: lightweight-check (${{ matrix.config.os }}, ${{ matrix.config.r }})
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.with_lfs) }}
+    runs-on: ${{ matrix.config.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { os: ubuntu-latest, r: "release" }
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          r-version: ${{ matrix.config.r }}
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+
+      - name: Stage lightweight package and run R CMD check
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMP_LITE=$(mktemp -d)
+          trap 'rm -rf "$TMP_LITE"' EXIT
+          mkdir -p "$TMP_LITE/pkg" "$TMP_LITE/lib"
+          cp DESCRIPTION NAMESPACE LICENSE.md "$TMP_LITE/pkg/"
+          cp -R R man inst tests "$TMP_LITE/pkg/"
+          # Omit dataset-dependent tests and dataset Rd pages because Git LFS
+          # blobs are skipped in lightweight PR checks; full LFS checks run via
+          # workflow_dispatch (with_lfs=true) or locally.
+          rm -f \
+            "$TMP_LITE/pkg/tests/testthat/test-datasets.R" \
+            "$TMP_LITE/pkg/tests/testthat/test-library-load.R" \
+            "$TMP_LITE/pkg/man/"*_{pos,neg,prepared}.Rd
+          R CMD INSTALL --no-data --no-multiarch -l "$TMP_LITE/lib" "$TMP_LITE/pkg"
+          R_LIBS="$TMP_LITE/lib" Rscript --vanilla -e '
+            library(SpectRalLibRaRies)
+            testthat::test_file(
+              "'"$TMP_LITE/pkg"'/tests/testthat/test-spectra-utils.R",
+              stop_on_failure = TRUE
+            )
+            testthat::test_file(
+              "'"$TMP_LITE/pkg"'/tests/testthat/test-library-pipeline.R",
+              stop_on_failure = TRUE
+            )
+          '
+          Rscript --vanilla -e '
+            rcmdcheck::rcmdcheck(
+              "'"$TMP_LITE/pkg"'",
+              args = c("--no-manual", "--no-examples"),
+              build_args = "--no-manual",
+              error_on = "warning"
+            )
+          '
+
+  full-lfs-check:
+    name: full-lfs-check
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.with_lfs }}
+    runs-on: ubuntu-latest
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+      _R_CHECK_COMPACT_DATA_: "false"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+
+      - name: Run full R CMD check
+        shell: Rscript {0}
+        run: |
+          rcmdcheck::rcmdcheck(
+            args = "--no-manual",
+            build_args = c("--no-manual", "--no-resave-data"),
+            error_on = "warning"
+          )
