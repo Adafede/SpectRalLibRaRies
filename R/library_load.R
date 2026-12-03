@@ -33,6 +33,11 @@ load_dataset_object <- function(ds_name) {
 #' @param validate Logical scalar (`FALSE` by default). When `TRUE`, validates
 #'   peaks and metadata via [validate_spectra_df()] with
 #'   `check_metadata = TRUE`.
+#' @param collapse_synonyms Logical scalar (`FALSE` by default). Forwarded to
+#'   [harmonize_spectra_df()] when `harmonize = TRUE` to collapse list-column
+#'   `synonyms` into semicolon-delimited character strings (`"; "` separator).
+#'   Setting `collapse_synonyms = TRUE` when `harmonize = FALSE` raises an
+#'   error.
 #'
 #' @return A `data.frame` when `as = "df"`, or a `Spectra` object when
 #'   `as = "Spectra"`.
@@ -49,7 +54,8 @@ load_dataset_object <- function(ds_name) {
 #'   "gnps",
 #'   polarity = "pos",
 #'   as = "Spectra",
-#'   harmonize = TRUE
+#'   harmonize = TRUE,
+#'   collapse_synonyms = TRUE
 #' )
 #' length(gnps)
 #' }
@@ -60,19 +66,32 @@ load_spectral_library <- function(
   polarity = c("pos", "neg"),
   as = c("df", "Spectra"),
   harmonize = FALSE,
-  validate = FALSE
+  validate = FALSE,
+  collapse_synonyms = FALSE
 ) {
   spec <- get_library_spec(library)
   polarity <- match.arg(polarity)
   as <- match.arg(as)
   validate_single_flag(harmonize, "harmonize")
   validate_single_flag(validate, "validate")
+  validate_single_flag(collapse_synonyms, "collapse_synonyms")
+  if (isTRUE(collapse_synonyms) && !isTRUE(harmonize)) {
+    stop(
+      "collapse_synonyms = TRUE requires harmonize = TRUE.",
+      call. = FALSE
+    )
+  }
 
   ds_name <- paste0(spec$dataset_prefix, "_", polarity)
   df <- load_dataset_object(ds_name)
 
   if (isTRUE(harmonize)) {
-    df <- harmonize_spectra_df(df, polarity = polarity, library = spec$nam_lib)
+    df <- harmonize_spectra_df(
+      df,
+      polarity = polarity,
+      library = spec$nam_lib,
+      collapse_synonyms = collapse_synonyms
+    )
   }
   if (isTRUE(validate)) {
     validate_spectra_df(df, check_metadata = TRUE)

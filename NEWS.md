@@ -1,7 +1,7 @@
 # SpectRalLibRaRies 0.0.0.9001
 
-- Added user-facing dataset loaders `load_spectral_library()` and
-  `load_prepared_structures()`.
+- Added user-facing dataset loaders `load_spectral_library()` (including
+  `collapse_synonyms` forwarding) and `load_prepared_structures()`.
 - Added `data/datalist` to avoid scanning all 21 `.rda` archives during package
   installation and builds.
 - Decomposed package internals into focused single-responsibility modules

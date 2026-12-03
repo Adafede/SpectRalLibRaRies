@@ -9,7 +9,8 @@ load_spectral_library(
   polarity = c("pos", "neg"),
   as = c("df", "Spectra"),
   harmonize = FALSE,
-  validate = FALSE
+  validate = FALSE,
+  collapse_synonyms = FALSE
 )
 }
 \arguments{
@@ -27,6 +28,12 @@ load_spectral_library(
 \item{validate}{Logical scalar (\code{FALSE} by default). When \code{TRUE}, validates
 peaks and metadata via \code{\link[=validate_spectra_df]{validate_spectra_df()}} with
 \code{check_metadata = TRUE}.}
+
+\item{collapse_synonyms}{Logical scalar (\code{FALSE} by default). Forwarded to
+\code{\link[=harmonize_spectra_df]{harmonize_spectra_df()}} when \code{harmonize = TRUE} to collapse list-column
+\code{synonyms} into semicolon-delimited character strings (\code{"; "} separator).
+Setting \code{collapse_synonyms = TRUE} when \code{harmonize = FALSE} raises an
+error.}
 }
 \value{
 A \code{data.frame} when \code{as = "df"}, or a \code{Spectra} object when
@@ -50,7 +57,8 @@ gnps <- load_spectral_library(
   "gnps",
   polarity = "pos",
   as = "Spectra",
-  harmonize = TRUE
+  harmonize = TRUE,
+  collapse_synonyms = TRUE
 )
 length(gnps)
 }
