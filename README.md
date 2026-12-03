@@ -16,6 +16,30 @@ Related repositories:
 <https://github.com/taxonomicallyinformedannotation/tima-isdb-pos> and
 <https://github.com/taxonomicallyinformedannotation/tima-isdb-neg>.
 
+## Installation
+
+Shipped `.rda` datasets (~2.8 GB compressed) are stored using Git LFS. When
+cloning from source, install Git LFS and initialize it (`git lfs install`)
+before fetching the repository, then install the R package:
+
+```r
+remotes::install_github("Adafede/SpectRalLibRaRies")
+```
+
+## Quick Start
+
+```r
+library(SpectRalLibRaRies)
+
+sp <- load_spectral_library(
+  "multims2",
+  polarity = "neg",
+  as = "Spectra",
+  harmonize = TRUE
+)
+prep <- load_prepared_structures("multims2")
+```
+
 ## Shipped Datasets and Helpers
 
 Each library listed in `library_registry()` is provided in three datasets:
