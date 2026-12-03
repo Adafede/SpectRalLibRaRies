@@ -45,6 +45,13 @@ test_that("spectra_to_df and df_to_spectra round-trip rows cleanly", {
   expect_identical(nrow(restored_empty), 0L)
   expect_true(is.list(restored_empty$mz))
   expect_true(is.list(restored_empty$intensity))
+
+  sp_noval <- df_to_spectra(df, validate = FALSE)
+  expect_s4_class(sp_noval, "Spectra")
+  expect_error(
+    df_to_spectra(list(mz = list(), intensity = list()), validate = FALSE),
+    "containing 'mz' and 'intensity'"
+  )
 })
 
 test_that("df_to_spectra and spectra_to_df preserve list-column metadata", {
@@ -92,6 +99,19 @@ test_that("spectra_to_df and df_to_spectra validate structural inputs", {
   }
 })
 
+test_that("validate_numeric_peaks handles chunked iteration accurately", {
+  val_peaks <- getFromNamespace("validate_numeric_peaks", "SpectRalLibRaRies")
+  good_col <- list(c(10, 20), numeric(0), c(30, 40), c(50), c(60, 70))
+  expect_identical(val_peaks(good_col, "mz", chunk_size = 2L), good_col)
+
+  bad_col <- good_col
+  bad_col[[5L]] <- c(60, -1)
+  expect_error(
+    val_peaks(bad_col, "mz", chunk_size = 2L),
+    "finite and non-negative"
+  )
+})
+
 test_that("validate_spectra_df enforces metadata invariants when requested", {
   df <- make_valid_spectra_df()
   expect_identical(validate_spectra_df(df, check_metadata = TRUE), df)
@@ -123,15 +143,36 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
     )
   }
 
+  bad_ik_type <- df
+  bad_ik_type$inchikey <- c(1, 2)
+  expect_error(
+    validate_spectra_df(bad_ik_type, check_metadata = TRUE),
+    "character"
+  )
+
   for (bad_ik in c("", "INVALID", "ryyvlzvuvijvgh-uhfffaoysa-n")) {
     bad_df <- df
     bad_df$inchikey[1L] <- bad_ik
     expect_error(validate_spectra_df(bad_df, check_metadata = TRUE), "inchikey")
   }
 
+  bad_ad_type <- df
+  bad_ad_type$adduct <- c(1, 2)
+  expect_error(
+    validate_spectra_df(bad_ad_type, check_metadata = TRUE),
+    "character"
+  )
+
   bad_adduct <- df
   bad_adduct$adduct[1L] <- "   "
   expect_error(validate_spectra_df(bad_adduct, check_metadata = TRUE), "adduct")
+
+  bad_ce_type <- df
+  bad_ce_type$collision_energy <- c(TRUE, FALSE)
+  expect_error(
+    validate_spectra_df(bad_ce_type, check_metadata = TRUE),
+    "character or numeric"
+  )
 
   bad_ce_chr <- df
   bad_ce_chr$collision_energy[1L] <- " "
@@ -158,11 +199,53 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
   bad_pol$polarity <- c(2L, 1L)
   expect_error(validate_spectra_df(bad_pol, check_metadata = TRUE), "polarity")
 
+  ok_pol_chr <- df
+  ok_pol_chr$polarity <- c("positive", "pos")
+  expect_identical(
+    validate_spectra_df(ok_pol_chr, check_metadata = TRUE),
+    ok_pol_chr
+  )
+
+  bad_pol_chr <- df
+  bad_pol_chr$polarity <- c("positive", "weird")
+  expect_error(
+    validate_spectra_df(bad_pol_chr, check_metadata = TRUE),
+    "positive/negative"
+  )
+
+  bad_pol_type <- df
+  bad_pol_type$polarity <- c(TRUE, FALSE)
+  expect_error(
+    validate_spectra_df(bad_pol_type, check_metadata = TRUE),
+    "numeric, integer, or character"
+  )
+
   bad_chg <- df
   bad_chg$precursorCharge <- c(0L, 1L)
   expect_error(
     validate_spectra_df(bad_chg, check_metadata = TRUE),
     "precursorCharge"
+  )
+
+  mismatch_pos <- df
+  mismatch_pos$precursorCharge <- c(-1L, 1L)
+  expect_error(
+    validate_spectra_df(mismatch_pos, check_metadata = TRUE),
+    "Inconsistent 'precursorCharge'"
+  )
+
+  mismatch_neg <- df
+  mismatch_neg$polarity <- c("negative", "neg")
+  expect_error(
+    validate_spectra_df(mismatch_neg, check_metadata = TRUE),
+    "Inconsistent 'precursorCharge'"
+  )
+
+  unknown_pol <- df
+  unknown_pol$polarity <- c(-1L, -1L)
+  expect_identical(
+    validate_spectra_df(unknown_pol, check_metadata = TRUE),
+    unknown_pol
   )
 
   na_opt <- df
@@ -172,7 +255,7 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
   expect_identical(validate_spectra_df(na_opt, check_metadata = TRUE), na_opt)
 })
 
-test_that("harmonize_spectra_df normalizes fields, polarity, and edge cases", {
+test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
   raw_df <- data.frame(
     adduct = c(" [M+H]+ ", "NA"),
     inchikey = c("ryyvlzvuvijvgh-uhfffaoysa-n", ""),
@@ -214,6 +297,74 @@ test_that("harmonize_spectra_df normalizes fields, polarity, and edge cases", {
     "precursorCharge"
   )
 
+  raw_pos_bad <- raw_df
+  raw_pos_bad$precursorCharge <- c(-1L, 2L)
+  expect_error(
+    harmonize_spectra_df(raw_pos_bad, polarity = "pos"),
+    "precursorCharge"
+  )
+
+  no_chg_df <- raw_df[, setdiff(names(raw_df), "precursorCharge"), drop = FALSE]
+  harm_no_chg <- harmonize_spectra_df(no_chg_df, polarity = "pos")
+  expect_identical(harm_no_chg$precursorCharge, c(1L, 1L))
+
+  bad_chg_type <- raw_df
+  bad_chg_type$precursorCharge <- c("1", "2")
+  expect_error(
+    harmonize_spectra_df(bad_chg_type, polarity = "pos"),
+    "precursorCharge"
+  )
+
+  only_snake <- raw_df[, setdiff(names(raw_df), "precursorMz"), drop = FALSE]
+  only_snake$precursor_mz <- c(195.0877, 181.0720)
+  expect_equal(
+    harmonize_spectra_df(only_snake)$precursorMz,
+    c(195.0877, 181.0720)
+  )
+
+  only_camel <- raw_df[, setdiff(names(raw_df), "precursor_mz"), drop = FALSE]
+  only_camel$precursorMz <- c(195.0877, 181.0720)
+  expect_equal(
+    harmonize_spectra_df(only_camel)$precursor_mz,
+    c(195.0877, 181.0720)
+  )
+
+  neither_pmz <- raw_df[,
+    setdiff(names(raw_df), c("precursor_mz", "precursorMz")),
+    drop = FALSE
+  ]
+  expect_false("precursor_mz" %in% names(harmonize_spectra_df(neither_pmz)))
+
+  bad_pmz_snake <- raw_df
+  bad_pmz_snake$precursor_mz <- c("195", "181")
+  expect_error(harmonize_spectra_df(bad_pmz_snake), "precursor_mz")
+
+  bad_pmz_camel <- raw_df
+  bad_pmz_camel$precursorMz <- c("195", "181")
+  expect_error(harmonize_spectra_df(bad_pmz_camel), "precursorMz")
+
+  syn_list_df <- raw_df
+  syn_list_df$synonyms <- list(c(" SynA ", "SynA", "NA"), NULL)
+  expect_true(is.list(
+    harmonize_spectra_df(syn_list_df, collapse_synonyms = FALSE)$synonyms
+  ))
+  harm_syn_list <- harmonize_spectra_df(syn_list_df, collapse_synonyms = TRUE)
+  expect_identical(harm_syn_list$synonyms, c("SynA", NA_character_))
+
+  syn_empty_df <- raw_df
+  syn_empty_df$synonyms <- list(character(0), c("  ", "N/A"))
+  expect_identical(
+    harmonize_spectra_df(syn_empty_df, collapse_synonyms = TRUE)$synonyms,
+    c(NA_character_, NA_character_)
+  )
+
+  syn_chr_df <- raw_df
+  syn_chr_df$synonyms <- c(" Caf ", "NA")
+  expect_identical(
+    harmonize_spectra_df(syn_chr_df, collapse_synonyms = TRUE)$synonyms,
+    c("Caf", NA_character_)
+  )
+
   empty_harm <- harmonize_spectra_df(
     raw_df[0L, , drop = FALSE],
     polarity = "pos",
@@ -224,4 +375,8 @@ test_that("harmonize_spectra_df normalizes fields, polarity, and edge cases", {
 
   expect_error(harmonize_spectra_df(raw_df, polarity = "neutral"), "polarity")
   expect_error(harmonize_spectra_df(raw_df, library = ""), "library")
+  expect_error(
+    harmonize_spectra_df(raw_df, collapse_synonyms = NA),
+    "collapse_synonyms"
+  )
 })

@@ -86,6 +86,31 @@ test_that("extract_zip_member extracts single matching archive entry", {
     "No archive entry"
   )
   expect_error(extract_fn(file.path(tmp_dir, "missing.zip")), "does not exist")
+
+  multi_dir <- file.path(tmp_dir, "multi")
+  dir.create(multi_dir)
+  writeLines("a", file.path(multi_dir, "one.mgf"))
+  writeLines("b", file.path(multi_dir, "two.mgf"))
+  multi_zip <- file.path(tmp_dir, "multi.zip")
+  utils::zip(
+    zipfile = multi_zip,
+    files = c("multi/one.mgf", "multi/two.mgf"),
+    flags = "-q"
+  )
+  expect_error(
+    extract_fn(multi_zip, member_pattern = "\\.mgf$", exdir = exdir),
+    "Expected a single archive entry"
+  )
+
+  empty_dir <- file.path(tmp_dir, "empty_arc")
+  dir.create(empty_dir)
+  file.create(file.path(empty_dir, "empty.mgf"))
+  empty_zip <- file.path(tmp_dir, "empty.zip")
+  utils::zip(zipfile = empty_zip, files = "empty_arc/empty.mgf", flags = "-q")
+  expect_error(
+    extract_fn(empty_zip, member_pattern = "empty\\.mgf$", exdir = exdir),
+    "empty"
+  )
 })
 
 test_that("read_prepared_tsv reads plain and gzipped TSVs cleanly", {
@@ -138,7 +163,7 @@ test_that("export_library_rda validates inputs and writes RDA files", {
       name = "Test",
       precursor_mz = 150.05,
       adduct = adduct_str,
-      inchikey = "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
+      inchikey = "ryyvlzvuvijvgh-uhfffaoysa-n",
       collision_energy = " 20 V ",
       precursorCharge = pol_charge,
       stringsAsFactors = FALSE
@@ -181,9 +206,88 @@ test_that("export_library_rda validates inputs and writes RDA files", {
 
   expect_identical(class(env_check$multims2_pos), "data.frame")
   expect_identical(env_check$multims2_pos$polarity, 1L)
+  expect_identical(
+    env_check$multims2_pos$inchikey,
+    "RYYVLZVUVIJVGH-UHFFFAOYSA-N"
+  )
   expect_identical(env_check$multims2_pos$collision_energy, "20 V")
   expect_identical(env_check$multims2_neg$polarity, 0L)
   expect_identical(class(env_check$multims2_prepared), "data.frame")
+
+  raw_dir <- file.path(tmp_root, "out_raw")
+  written_raw <- export_library_rda(
+    library = "multims2",
+    interim_dir = file.path(tmp_root, "interim"),
+    out_dir = raw_dir,
+    harmonize = FALSE,
+    validate = FALSE
+  )
+  env_raw <- new.env(parent = emptyenv())
+  load(written_raw[["pos"]], envir = env_raw)
+  expect_identical(
+    env_raw$multims2_pos$inchikey,
+    "ryyvlzvuvijvgh-uhfffaoysa-n"
+  )
+  expect_identical(env_raw$multims2_pos$collision_energy, " 20 V ")
+
+  saveRDS(
+    df_to_spectra(make_pol_df(1L, "[M+H]+")),
+    file.path(exp_dir, "gnps_11566051_pos.rds")
+  )
+  saveRDS(
+    df_to_spectra(make_pol_df(-1L, "[M-H]-")),
+    file.path(exp_dir, "gnps_11566051_neg.rds")
+  )
+  con_gnps <- gzfile(file.path(sop_dir, "gnps_11566051_prepared.tsv.gz"), "wt")
+  utils::write.table(
+    sop_df,
+    con_gnps,
+    sep = "\t",
+    row.names = FALSE,
+    quote = FALSE
+  )
+  close(con_gnps)
+
+  pref_dir <- file.path(tmp_root, "out_prefix")
+  written_pref <- export_library_rda(
+    library = "gnps",
+    interim_dir = file.path(tmp_root, "interim"),
+    out_dir = pref_dir,
+    interim_prefix = "gnps_11566051"
+  )
+  expect_identical(basename(written_pref[["pos"]]), "gnps_pos.rda")
+  expect_true(all(file.exists(written_pref)))
+
+  bad_sop_dir <- file.path(tmp_root, "bad_interim", "sop")
+  bad_exp_dir <- file.path(tmp_root, "bad_interim", "spectra", "exp")
+  dir.create(bad_sop_dir, recursive = TRUE)
+  dir.create(bad_exp_dir, recursive = TRUE)
+  file.copy(
+    file.path(exp_dir, "multims2_pos.rds"),
+    file.path(bad_exp_dir, "multims2_pos.rds")
+  )
+  file.copy(
+    file.path(exp_dir, "multims2_neg.rds"),
+    file.path(bad_exp_dir, "multims2_neg.rds")
+  )
+  bad_sop <- data.frame(structure_smiles = "C", stringsAsFactors = FALSE)
+  con_bad <- gzfile(file.path(bad_sop_dir, "multims2_prepared.tsv.gz"), "wt")
+  utils::write.table(
+    bad_sop,
+    con_bad,
+    sep = "\t",
+    row.names = FALSE,
+    quote = FALSE
+  )
+  close(con_bad)
+  expect_error(
+    export_library_rda(
+      "multims2",
+      interim_dir = file.path(tmp_root, "bad_interim"),
+      out_dir = out_dir
+    ),
+    "missing column"
+  )
 
   expect_error(
     export_library_rda(
@@ -209,6 +313,15 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     ),
     "compress"
   )
+  expect_error(
+    export_library_rda(
+      "multims2",
+      interim_dir = file.path(tmp_root, "interim"),
+      out_dir = out_dir,
+      interim_prefix = ""
+    ),
+    "interim_prefix"
+  )
 })
 
 test_that("prepare_spectral_library validates arguments upfront", {
@@ -224,4 +337,167 @@ test_that("prepare_spectral_library validates arguments upfront", {
     ),
     "does not exist"
   )
+  cfg_logger <- getFromNamespace(
+    "configure_library_logger",
+    "SpectRalLibRaRies"
+  )
+  expect_null(cfg_logger(NULL))
+})
+
+test_that("prepare_spectral_library handles mocked sources and logger", {
+  tmp_root <- tempfile("prep_mock_")
+  dir.create(tmp_root, recursive = TRUE)
+  on.exit(unlink(tmp_root, recursive = TRUE), add = TRUE)
+
+  captured <- new.env(parent = emptyenv())
+  testthat::local_mocked_bindings(
+    get_last_version_from_zenodo = function(doi, pattern, path) {
+      captured$zenodo <- list(doi = doi, pattern = pattern, path = path)
+      if (grepl("\\.gz$", path)) {
+        con <- gzfile(path, "wt")
+        writeLines(c("BEGIN IONS", "PEPMASS=100.0", "END IONS"), con)
+        close(con)
+      } else if (grepl("\\.zip$", path)) {
+        stage_dir <- tempfile("zip_stage_")
+        dir.create(stage_dir)
+        on.exit(unlink(stage_dir, recursive = TRUE), add = TRUE)
+        writeLines(
+          c("BEGIN IONS", "PEPMASS=112.0", "END IONS"),
+          file.path(stage_dir, "multims2_spectra.mgf")
+        )
+        old_wd <- getwd()
+        on.exit(setwd(old_wd), add = TRUE)
+        setwd(stage_dir)
+        utils::zip(zipfile = path, files = "multims2_spectra.mgf", flags = "-q")
+      } else {
+        writeLines("BEGIN IONS\nEND IONS", path)
+      }
+      invisible(path)
+    },
+    get_file = function(url, export) {
+      captured$url <- list(url = url, export = export)
+      writeLines("NAME: Test", export)
+      invisible(export)
+    },
+    prepare_libraries_spectra = function(...) {
+      captured$prepare_args <- list(...)
+      list(status = "ok", input = captured$prepare_args$input)
+    },
+    .package = "tima"
+  )
+
+  before_app <- logger::log_appender()
+  log_path <- file.path(tmp_root, "logs", "gnps.log")
+  res_gnps <- prepare_spectral_library(
+    "gnps",
+    source_dir = file.path(tmp_root, "src_gnps"),
+    log_file = log_path
+  )
+  expect_identical(res_gnps$status, "ok")
+  expect_identical(captured$zenodo$doi, "10.5281/zenodo.11566051")
+  expect_identical(captured$prepare_args$nam_lib, "gnps")
+  expect_identical(captured$prepare_args$col_ad, "ADDUCT")
+  expect_null(captured$prepare_args$col_ce)
+  expect_true(file.exists(log_path))
+  log_lines <- readLines(log_path)
+  expect_true(any(grepl("Preparing spectral library: gnps", log_lines)))
+  expect_true(any(grepl("Prepared gnps", log_lines)))
+  expect_identical(logger::log_appender(), before_app)
+
+  res_env <- prepare_spectral_library(
+    "enveda180",
+    source_dir = file.path(tmp_root, "src_enveda")
+  )
+  expect_true(grepl("\\.mgf$", res_env$input))
+  expect_true(file.exists(res_env$input))
+
+  res_ms2 <- prepare_spectral_library(
+    "multims2",
+    source_dir = file.path(tmp_root, "src_multims2")
+  )
+  expect_identical(basename(res_ms2$input), "multims2_spectra.mgf")
+  expect_true(file.exists(res_ms2$input))
+
+  res_mb <- prepare_spectral_library(
+    "massbank",
+    source_dir = file.path(tmp_root, "src_mb")
+  )
+  expect_true(grepl("MassBank_NISTformat\\.msp$", captured$url$url))
+  expect_identical(basename(res_mb$input), "MassBank_NISTformat.msp")
+})
+
+test_that("prepare_spectral_library validates config and restores logger", {
+  tmp_root <- tempfile("prep_err_")
+  dir.create(tmp_root, recursive = TRUE)
+  on.exit(unlink(tmp_root, recursive = TRUE), add = TRUE)
+
+  bad_key_yaml <- file.path(tmp_root, "missing_key.yaml")
+  writeLines("urls:\n  other:\n    doi: x", bad_key_yaml)
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      source_dir = tmp_root,
+      paths_file = bad_key_yaml
+    ),
+    "Missing URL configuration key"
+  )
+
+  no_pat_yaml <- file.path(tmp_root, "no_pat.yaml")
+  writeLines("urls:\n  gnps:\n    doi: 10.5281/zenodo.1", no_pat_yaml)
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      source_dir = tmp_root,
+      paths_file = no_pat_yaml
+    ),
+    "No file patterns"
+  )
+
+  no_doi_yaml <- file.path(tmp_root, "no_doi.yaml")
+  writeLines("urls:\n  gnps:\n    patterns:\n      a: a.mgf", no_doi_yaml)
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      source_dir = tmp_root,
+      paths_file = no_doi_yaml
+    ),
+    "Missing Zenodo DOI"
+  )
+
+  no_url_yaml <- file.path(tmp_root, "no_url.yaml")
+  writeLines(
+    "urls:\n  massbank:\n    patterns:\n      a: a.msp",
+    no_url_yaml
+  )
+  expect_error(
+    prepare_spectral_library(
+      "massbank",
+      source_dir = tmp_root,
+      paths_file = no_url_yaml
+    ),
+    "Missing URL or version"
+  )
+
+  testthat::local_mocked_bindings(
+    get_last_version_from_zenodo = function(doi, pattern, path) {
+      writeLines("BEGIN IONS\nEND IONS", path)
+      invisible(path)
+    },
+    prepare_libraries_spectra = function(...) {
+      stop("simulated prepare failure", call. = FALSE)
+    },
+    .package = "tima"
+  )
+
+  before_app <- logger::log_appender()
+  err_log <- file.path(tmp_root, "err.log")
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      source_dir = file.path(tmp_root, "src_err"),
+      log_file = err_log
+    ),
+    "simulated prepare failure"
+  )
+  expect_identical(logger::log_appender(), before_app)
 })
