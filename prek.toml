@@ -36,4 +36,4 @@ hooks = [{ id = "jarl-check" }]
 
 [[repos]]
 repo = "local"
-hooks = [{ id = "forbid-r-artifacts", name = "Don't commit R workspace files", entry = "Cannot commit .Rhistory, .RData, .Rds or .rds.", language = "fail", files = '\.(Rhistory|RData|Rds|rds)$', exclude = '^inst/extdata/.*\.rds$' }]
+hooks = [{ id = "forbid-r-artifacts", name = "Don't commit R workspace files", entry = "Cannot commit .Rhistory, .RData, .Rds or .rds.", language = "fail", files = '\.(Rhistory|RData|Rds|rds)$', exclude = '^(inst/extdata|data/interim/libraries/spectra/exp)/.*\.rds$' }]
