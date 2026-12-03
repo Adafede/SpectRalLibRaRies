@@ -38,6 +38,9 @@ Supported prefixes: `enveda180`, `gnps`, `massbank`, `merlin`, `multims2`,
 
 Core helper functions:
 
+- `load_spectral_library()` / `load_prepared_structures()`: load shipped
+  polarity libraries (as `data.frame` or `Spectra`, with optional harmonization
+  and validation) and prepared structure tables
 - `df_to_spectra()` / `spectra_to_df()`: convert between portable `data.frame`
   tables and `Spectra` objects (`MsBackendMemory`)
 - `validate_spectra_df()` / `harmonize_spectra_df()`: validate peak/metadata
