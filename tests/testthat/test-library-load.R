@@ -1,4 +1,88 @@
+test_that("load_spectral_library mocks datasets and collapse_synonyms", {
+  make_mock_df <- function() {
+    df <- data.frame(
+      adduct = c(" [M-H]- ", " [M-H]- "),
+      inchikey = c(
+        "ryyvlzvuvijvgh-uhfffaoysa-n",
+        "zfxyfbgIufbojw-uhfffaoysa-n"
+      ),
+      collision_energy = c(" 20 V ", " 30 V "),
+      precursor_mz = c(193.0720, 179.0564),
+      precursorCharge = c(-1L, -1L),
+      stringsAsFactors = FALSE
+    )
+    df$synonyms <- list(c(" SynA ", "SynA", "NA"), c("B", "C"))
+    df$mz <- list(c(110.071, 138.066), c(124.051, 179.056))
+    df$intensity <- list(c(40, 100), c(100, 60))
+    df
+  }
+
+  state <- new.env(parent = emptyenv())
+  state$requested <- character()
+  testthat::local_mocked_bindings(
+    load_dataset_object = function(ds_name) {
+      state$requested <- c(state$requested, ds_name)
+      if (identical(ds_name, "multims2_prepared")) {
+        return(data.frame(
+          structure_smiles = "C",
+          structure_smiles_no_stereo = "C",
+          organism_name = NA_character_,
+          stringsAsFactors = FALSE
+        ))
+      }
+      make_mock_df()
+    },
+    .package = "SpectRalLibRaRies"
+  )
+
+  df_raw <- load_spectral_library("multims2", polarity = "neg")
+  expect_identical(class(df_raw), "data.frame")
+  expect_true(is.list(df_raw$synonyms))
+  expect_identical(state$requested[1L], "multims2_neg")
+
+  df_keep_syn <- load_spectral_library(
+    "multims2",
+    polarity = "neg",
+    harmonize = TRUE,
+    validate = TRUE,
+    collapse_synonyms = FALSE
+  )
+  expect_true(is.list(df_keep_syn$synonyms))
+  expect_identical(df_keep_syn$polarity, c(0L, 0L))
+  expect_identical(df_keep_syn$library, c("multims2", "multims2"))
+
+  df_coll_syn <- load_spectral_library(
+    "multims2",
+    polarity = "neg",
+    harmonize = TRUE,
+    validate = TRUE,
+    collapse_synonyms = TRUE
+  )
+  expect_identical(df_coll_syn$synonyms, c("SynA", "B; C"))
+
+  sp_coll_syn <- load_spectral_library(
+    "multims2",
+    polarity = "neg",
+    as = "Spectra",
+    harmonize = TRUE,
+    validate = TRUE,
+    collapse_synonyms = TRUE
+  )
+  expect_s4_class(sp_coll_syn, "Spectra")
+  expect_identical(length(sp_coll_syn), 2L)
+
+  prep_mock <- load_prepared_structures("multims2")
+  expect_identical(class(prep_mock), "data.frame")
+  expect_identical(tail(state$requested, 1L), "multims2_prepared")
+})
+
 test_that("load_spectral_library returns data.frame or Spectra cleanly", {
+  testthat::skip_if_not(
+    "multims2_neg" %in%
+      utils::data(package = "SpectRalLibRaRies")$results[, "Item"],
+    "Shipped datasets are not installed."
+  )
+
   df_neg <- load_spectral_library("multims2", polarity = "neg")
   expect_identical(class(df_neg), "data.frame")
   expect_gt(nrow(df_neg), 0L)
@@ -8,11 +92,13 @@ test_that("load_spectral_library returns data.frame or Spectra cleanly", {
     "multims2",
     polarity = "neg",
     harmonize = TRUE,
-    validate = TRUE
+    validate = TRUE,
+    collapse_synonyms = TRUE
   )
   expect_identical(class(df_harm), "data.frame")
   expect_true(all(df_harm$polarity == 0L))
   expect_true(all(df_harm$library == "multims2"))
+  expect_true(is.character(df_harm$synonyms))
 
   sp_pos <- load_spectral_library(
     "multims2",
@@ -54,9 +140,37 @@ test_that("load_spectral_library validates arguments", {
     load_spectral_library("multims2", validate = "yes"),
     "validate"
   )
+  expect_error(
+    load_spectral_library("multims2", collapse_synonyms = NA),
+    "collapse_synonyms"
+  )
+  expect_error(
+    load_spectral_library("multims2", collapse_synonyms = "yes"),
+    "collapse_synonyms"
+  )
+  expect_error(
+    load_spectral_library("multims2", collapse_synonyms = c(TRUE, FALSE)),
+    "collapse_synonyms"
+  )
+  expect_error(
+    load_spectral_library(
+      "multims2",
+      harmonize = FALSE,
+      collapse_synonyms = TRUE
+    ),
+    "requires harmonize = TRUE"
+  )
 })
 
 test_that("load_prepared_structures loads SOP table and validates library", {
+  expect_error(load_prepared_structures("unknown_lib"), "Unknown library")
+
+  testthat::skip_if_not(
+    "multims2_prepared" %in%
+      utils::data(package = "SpectRalLibRaRies")$results[, "Item"],
+    "Shipped datasets are not installed."
+  )
+
   prep <- load_prepared_structures("multims2")
   expect_identical(class(prep), "data.frame")
   expect_gt(nrow(prep), 0L)
@@ -68,7 +182,6 @@ test_that("load_prepared_structures loads SOP table and validates library", {
     ) %in%
       names(prep)
   ))
-  expect_error(load_prepared_structures("unknown_lib"), "Unknown library")
 })
 
 test_that("load_dataset_object errors on missing dataset name", {
