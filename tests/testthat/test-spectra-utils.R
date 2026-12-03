@@ -204,9 +204,15 @@ test_that("harmonize_spectra_df normalizes fields, polarity, and edge cases", {
   expect_identical(harm$library, c("testlib", "testlib"))
   expect_identical(validate_spectra_df(harm, check_metadata = TRUE), harm)
 
-  harm_neg <- harmonize_spectra_df(raw_df, polarity = "negative")
+  raw_neg_df <- raw_df
+  raw_neg_df$precursorCharge <- c(NA_integer_, -2L)
+  harm_neg <- harmonize_spectra_df(raw_neg_df, polarity = "negative")
   expect_identical(harm_neg$polarity, c(0L, 0L))
-  expect_identical(harm_neg$precursorCharge, c(-1L, 2L))
+  expect_identical(harm_neg$precursorCharge, c(-1L, -2L))
+  expect_error(
+    harmonize_spectra_df(raw_df, polarity = "negative"),
+    "precursorCharge"
+  )
 
   empty_harm <- harmonize_spectra_df(
     raw_df[0L, , drop = FALSE],
