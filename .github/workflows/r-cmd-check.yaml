@@ -43,7 +43,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
         with:
-          extra-packages: any::rcmdcheck
+          extra-packages: any::rcmdcheck, any::covr
           needs: check
 
       - name: Stage lightweight package and run R CMD check
@@ -60,7 +60,6 @@ jobs:
           # workflow_dispatch (with_lfs=true) or locally.
           rm -f \
             "$TMP_LITE/pkg/tests/testthat/test-datasets.R" \
-            "$TMP_LITE/pkg/tests/testthat/test-library-load.R" \
             "$TMP_LITE/pkg/man/"*_{pos,neg,prepared}.Rd
           R CMD INSTALL --no-data --no-multiarch -l "$TMP_LITE/lib" "$TMP_LITE/pkg"
           R_LIBS="$TMP_LITE/lib" Rscript --vanilla -e '
@@ -73,6 +72,10 @@ jobs:
               "'"$TMP_LITE/pkg"'/tests/testthat/test-library-pipeline.R",
               stop_on_failure = TRUE
             )
+            testthat::test_file(
+              "'"$TMP_LITE/pkg"'/tests/testthat/test-library-load.R",
+              stop_on_failure = TRUE
+            )
           '
           Rscript --vanilla -e '
             rcmdcheck::rcmdcheck(
@@ -81,6 +84,16 @@ jobs:
               build_args = "--no-manual",
               error_on = "warning"
             )
+            cov <- covr::package_coverage("'"$TMP_LITE/pkg"'", quiet = FALSE)
+            print(cov)
+            pct <- covr::percent_coverage(cov)
+            cat(sprintf("Lightweight line coverage: %.2f%%\n", pct))
+            if (pct < 95) {
+              stop(sprintf(
+                "Lightweight line coverage (%.2f%%) is below the 95%% floor.",
+                pct
+              ))
+            }
           '
 
   full-lfs-check:
