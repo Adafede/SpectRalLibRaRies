@@ -142,7 +142,7 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
 #' @param library Optional single non-empty character string naming the source
 #'   library.
 #' @param collapse_synonyms Logical scalar (`FALSE` by default). When `TRUE`,
-#'   normalizes `synonyms` (including list columns such as MassBank's) into a
+#'   normalizes `synonyms` (including list columns such as from MassBank) into a
 #'   semicolon-delimited character vector (`"; "` separator).
 #'
 #' @return A harmonized base `data.frame` with updated metadata columns.

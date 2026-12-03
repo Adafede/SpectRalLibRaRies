@@ -22,7 +22,7 @@ harmonize_spectra_df(
 library.}
 
 \item{collapse_synonyms}{Logical scalar (\code{FALSE} by default). When \code{TRUE},
-normalizes \code{synonyms} (including list columns such as MassBank's) into a
+normalizes \code{synonyms} (including list columns such as from MassBank) into a
 semicolon-delimited character vector (\code{"; "} separator).}
 }
 \value{
