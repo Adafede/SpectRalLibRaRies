@@ -7,6 +7,8 @@
 #'
 #' @return A base `data.frame` with one row per supported spectral library.
 #'
+#' @seealso [read_library_paths()], [load_spectral_library()]
+#'
 #' @examples
 #' reg <- library_registry()
 #' reg[, c("id", "dataset_prefix", "download_mode", "archive_type", "license")]
@@ -212,6 +214,8 @@ library_registry <- function() {
 #'
 #' @return A named list parsed from the YAML file, guaranteed to contain a
 #'   non-empty `urls` list.
+#'
+#' @seealso [library_registry()], [prepare_spectral_library()]
 #'
 #' @examples
 #' paths <- read_library_paths()

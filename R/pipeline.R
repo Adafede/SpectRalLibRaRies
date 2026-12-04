@@ -70,14 +70,15 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
 #' `tima::prepare_libraries_spectra()` with the library's standardized metadata
 #' column mappings.
 #'
-#' @param library Character scalar identifying a library in
-#'   [library_registry()].
+#' @inheritParams load_spectral_library
 #' @param source_dir Directory where downloaded raw files are stored.
 #' @param paths_file Optional path to a `paths.yaml` configuration file.
 #' @param log_file Optional file path for `logger` output. Any active logger
 #'   appender is restored automatically on exit.
 #'
 #' @return The return value of `tima::prepare_libraries_spectra()`, invisibly.
+#'
+#' @seealso [export_library_rda()], [library_registry()], [read_library_paths()]
 #'
 #' @examples
 #' \dontrun{
@@ -155,8 +156,7 @@ prepare_spectral_library <- function(
 #' validates each spectral `data.frame`, and writes `<prefix>_pos.rda`,
 #' `<prefix>_neg.rda`, and `<prefix>_prepared.rda`.
 #'
-#' @param library Character scalar identifying a library in
-#'   [library_registry()].
+#' @inheritParams load_spectral_library
 #' @param interim_dir Directory containing `spectra/exp/` and `sop/` interim
 #'   outputs.
 #' @param out_dir Destination directory for `.rda` files.
@@ -173,6 +173,9 @@ prepare_spectral_library <- function(
 #'
 #' @return A named character vector of written `.rda` file paths (`pos`, `neg`,
 #'   `prepared`), invisibly.
+#'
+#' @seealso [prepare_spectral_library()], [harmonize_spectra_df()],
+#'   [validate_spectra_df()]
 #'
 #' @examples
 #' \dontrun{

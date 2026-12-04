@@ -37,3 +37,6 @@ prepare_spectral_library("multims2")
 }
 
 }
+\seealso{
+\code{\link[=export_library_rda]{export_library_rda()}}, \code{\link[=library_registry]{library_registry()}}, \code{\link[=read_library_paths]{read_library_paths()}}
+}

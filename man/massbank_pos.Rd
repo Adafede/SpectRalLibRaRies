@@ -8,7 +8,7 @@
 Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
-MassBank database (\url{https://www.massbank.jp/}).
+MassBank database (\url{https://massbank.jp/MassBank/}).
 }
 \usage{
 data(massbank_pos)

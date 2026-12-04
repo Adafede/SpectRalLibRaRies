@@ -244,6 +244,9 @@ validate_metadata_columns <- function(df) {
 #' @return The input `df`, invisibly, when all checks pass. Signals an error
 #'   otherwise.
 #'
+#' @seealso [harmonize_spectra_df()], [df_to_spectra()],
+#'   [load_spectral_library()]
+#'
 #' @examples
 #' df <- data.frame(
 #'   precursor_mz = 195.0877,

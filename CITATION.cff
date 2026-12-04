@@ -13,7 +13,7 @@ abstract: >-
   A collection of MS/MS spectral libraries from major databases for metabolite
   annotation and mass spectrometry data analysis. Data is stored as portable
   data.frames with peaks (mz/intensity) as list columns, compatible with the
-  Spectra package for RforMassSpectrometry workflows.
+  'Spectra' package for 'RforMassSpectrometry' workflows.
 authors:
 - family-names: Rutz
   given-names: Adriano

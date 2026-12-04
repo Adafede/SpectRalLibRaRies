@@ -76,7 +76,7 @@ rm -f "$TMP_COV/tests/testthat/test-datasets.R"
 mkdir -p "$TMP_COV/data"
 cp data/multims2_neg.rda data/multims2_pos.rda data/multims2_prepared.rda "$TMP_COV/data/"
 printf 'multims2_neg\nmultims2_pos\nmultims2_prepared\n' > "$TMP_COV/data/datalist"
-Rscript --vanilla -e "cov <- covr::package_coverage('$TMP_COV'); print(cov); stopifnot(covr::percent_coverage(cov) >= 95)"
+Rscript --vanilla -e "cov <- covr::package_coverage('$TMP_COV'); print(cov); stopifnot(covr::percent_coverage(cov) >= 100)"
 rm -rf "$TMP_COV"
 ```
 

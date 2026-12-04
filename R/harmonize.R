@@ -186,6 +186,8 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
 #'
 #' @return A harmonized base `data.frame` with updated metadata columns.
 #'
+#' @seealso [validate_spectra_df()], [load_spectral_library()]
+#'
 #' @examples
 #' df <- data.frame(
 #'   adduct = " [M+H]+ ",

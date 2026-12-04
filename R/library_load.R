@@ -42,6 +42,9 @@ load_dataset_object <- function(ds_name) {
 #' @return A `data.frame` when `as = "df"`, or a `Spectra` object when
 #'   `as = "Spectra"`.
 #'
+#' @seealso [load_prepared_structures()], [harmonize_spectra_df()],
+#'   [validate_spectra_df()], [df_to_spectra()]
+#'
 #' @examples
 #' df <- load_spectral_library("multims2", polarity = "neg")
 #' nrow(df)
@@ -109,11 +112,12 @@ load_spectral_library <- function(
 #' `<dataset_prefix>_prepared` structure-organism pair table into an isolated
 #' environment via [utils::data()].
 #'
-#' @param library Character scalar identifying a library in
-#'   [library_registry()].
+#' @inheritParams load_spectral_library
 #'
 #' @return A plain `data.frame` with columns `structure_smiles`,
 #'   `structure_smiles_no_stereo`, and `organism_name`.
+#'
+#' @seealso [load_spectral_library()], [library_registry()]
 #'
 #' @examples
 #' prep <- load_prepared_structures("multims2")

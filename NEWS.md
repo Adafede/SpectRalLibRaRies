@@ -19,5 +19,11 @@
   validation and `MsBackendMemory` initialization.
 - Consolidated `inst/scripts/` and `data-raw/` pipelines to use
   `prepare_spectral_library()` and `export_library_rda()`.
+- Vectorized list-column synonym collapsing in `harmonize_spectra_df()` and
+  enabled PCRE regex matching for InChIKey and polarity validation.
+- Decomposed metadata validation and polarity charge normalization helpers into
+  smaller single-purpose internal functions.
+- Expanded unit test coverage across validation, harmonization, I/O, and
+  pipeline helpers, and updated MassBank and Enveda-180 documentation links.
 - Synchronized dataset documentation in `R/data.R` with the 38-column spectral
   tables and 3-column `*_prepared` structure tables.

@@ -29,3 +29,6 @@ nrow(gnps_prep)
 }
 
 }
+\seealso{
+\code{\link[=load_spectral_library]{load_spectral_library()}}, \code{\link[=library_registry]{library_registry()}}
+}

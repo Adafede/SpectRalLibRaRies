@@ -2,7 +2,7 @@
   "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
   "@type": "SoftwareSourceCode",
   "identifier": "SpectRalLibRaRies",
-  "description": "A collection of MS/MS spectral libraries from major databases for metabolite annotation and mass spectrometry data analysis. Data is stored as portable data.frames with peaks (mz/intensity) as list columns, compatible with the Spectra package for RforMassSpectrometry workflows.",
+  "description": "A collection of MS/MS spectral libraries from major databases for metabolite annotation and mass spectrometry data analysis. Data is stored as portable data.frames with peaks (mz/intensity) as list columns, compatible with the 'Spectra' package for 'RforMassSpectrometry' workflows.",
   "name": "SpectRalLibRaRies: Spectral Libraries from Multiple MS/MS Databases",
   "codeRepository": "https://github.com/Adafede/SpectRalLibRaRies",
   "issueTracker": "https://github.com/Adafede/SpectRalLibRaRies/issues",

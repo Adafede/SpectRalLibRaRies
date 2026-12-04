@@ -24,3 +24,6 @@ paths <- read_library_paths()
 names(paths$urls)
 
 }
+\seealso{
+\code{\link[=library_registry]{library_registry()}}, \code{\link[=prepare_spectral_library]{prepare_spectral_library()}}
+}

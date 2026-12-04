@@ -53,3 +53,7 @@ export_library_rda("multims2")
 }
 
 }
+\seealso{
+\code{\link[=prepare_spectral_library]{prepare_spectral_library()}}, \code{\link[=harmonize_spectra_df]{harmonize_spectra_df()}},
+\code{\link[=validate_spectra_df]{validate_spectra_df()}}
+}

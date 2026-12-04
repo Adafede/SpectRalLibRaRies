@@ -20,3 +20,6 @@ reg <- library_registry()
 reg[, c("id", "dataset_prefix", "download_mode", "archive_type", "license")]
 
 }
+\seealso{
+\code{\link[=read_library_paths]{read_library_paths()}}, \code{\link[=load_spectral_library]{load_spectral_library()}}
+}
