@@ -184,7 +184,17 @@ test_that("load_prepared_structures loads SOP table and validates library", {
   ))
 })
 
-test_that("load_dataset_object errors on missing dataset name", {
+test_that("load_dataset_object returns object or errors if missing", {
   load_obj <- getFromNamespace("load_dataset_object", "SpectRalLibRaRies")
   expect_error(load_obj("nonexistent_dataset_xyz"), "is not available")
+
+  expected_df <- data.frame(x = 1L)
+  testthat::local_mocked_bindings(
+    data = function(list, package, envir) {
+      assign(list, expected_df, envir = envir)
+      invisible(list)
+    },
+    .package = "utils"
+  )
+  expect_identical(load_obj("mocked_dataset"), expected_df)
 })

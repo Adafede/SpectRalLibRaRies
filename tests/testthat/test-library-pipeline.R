@@ -18,6 +18,23 @@ test_that("read_library_paths validates path and YAML structure", {
   on.exit(unlink(bad_yaml), add = TRUE)
   writeLines("other_key:\n  foo: bar", bad_yaml)
   expect_error(read_library_paths(bad_yaml), "urls")
+
+  src_dir <- tempfile("paths_fallback_")
+  dir.create(file.path(src_dir, "inst"), recursive = TRUE)
+  on.exit(unlink(src_dir, recursive = TRUE), add = TRUE)
+  writeLines(
+    c("urls:", "  demo:", "    doi: 10.5281/zenodo.999"),
+    file.path(src_dir, "inst", "paths.yaml")
+  )
+  old_wd <- getwd()
+  on.exit(setwd(old_wd), add = TRUE)
+  setwd(src_dir)
+  testthat::local_mocked_bindings(
+    system.file = function(...) "",
+    .package = "base"
+  )
+  fallback_cfg <- read_library_paths()
+  expect_identical(fallback_cfg$urls$demo$doi, "10.5281/zenodo.999")
 })
 
 test_that("decompress_gzip_file handles valid and malformed inputs", {
@@ -110,6 +127,25 @@ test_that("extract_zip_member extracts single matching archive entry", {
   expect_error(
     extract_fn(empty_zip, member_pattern = "empty\\.mgf$", exdir = exdir),
     "empty"
+  )
+
+  orig_unzip <- utils::unzip
+  testthat::local_mocked_bindings(
+    unzip = function(zipfile, files = NULL, list = FALSE, exdir = ".") {
+      if (isTRUE(list)) {
+        return(orig_unzip(zipfile, list = TRUE))
+      }
+      character(0)
+    },
+    .package = "utils"
+  )
+  expect_error(
+    extract_fn(
+      zip_path = zip_path,
+      member_pattern = "multims2_spectra\\.mgf$",
+      exdir = exdir
+    ),
+    "Failed to extract"
   )
 })
 
@@ -500,4 +536,25 @@ test_that("prepare_spectral_library validates config and restores logger", {
     "simulated prepare failure"
   )
   expect_identical(logger::log_appender(), before_app)
+})
+
+test_that("inst/scripts entry points parse cleanly and match registry", {
+  scripts_dir <- system.file("scripts", package = "SpectRalLibRaRies")
+  if (!nzchar(scripts_dir)) {
+    scripts_dir <- file.path("inst", "scripts")
+  }
+  scripts <- sort(list.files(scripts_dir, pattern = "\\.R$", full.names = TRUE))
+  expect_identical(length(scripts), nrow(library_registry()))
+
+  valid_ids <- library_registry()$id
+  for (sc in scripts) {
+    exprs <- parse(file = sc)
+    expect_identical(length(exprs), 1L)
+    call_expr <- exprs[[1L]]
+    expect_identical(
+      as.character(call_expr[[1L]])[[3L]],
+      "prepare_spectral_library"
+    )
+    expect_true(as.character(call_expr[[2L]]) %in% valid_ids)
+  }
 })

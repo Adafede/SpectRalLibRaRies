@@ -143,6 +143,13 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
     )
   }
 
+  bad_pmz_type <- df
+  bad_pmz_type$precursor_mz <- c("195.0877", "181.0720")
+  expect_error(
+    validate_spectra_df(bad_pmz_type, check_metadata = TRUE),
+    "Column 'precursor_mz' must be numeric"
+  )
+
   bad_ik_type <- df
   bad_ik_type$inchikey <- c(1, 2)
   expect_error(
@@ -225,6 +232,20 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
   expect_error(
     validate_spectra_df(bad_chg, check_metadata = TRUE),
     "precursorCharge"
+  )
+
+  bad_chg_type_val <- df
+  bad_chg_type_val$precursorCharge <- c("1", "1")
+  expect_error(
+    validate_spectra_df(bad_chg_type_val, check_metadata = TRUE),
+    "Column 'precursorCharge' must be numeric"
+  )
+
+  na_pol_lgl <- df
+  na_pol_lgl$polarity <- c(NA, NA)
+  expect_identical(
+    validate_spectra_df(na_pol_lgl, check_metadata = TRUE),
+    na_pol_lgl
   )
 
   mismatch_pos <- df
@@ -378,5 +399,41 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
   expect_error(
     harmonize_spectra_df(raw_df, collapse_synonyms = NA),
     "collapse_synonyms"
+  )
+
+  no_ik <- raw_df[, setdiff(names(raw_df), "inchikey"), drop = FALSE]
+  expect_false("inchikey" %in% names(harmonize_spectra_df(no_ik)))
+
+  num_ik <- raw_df
+  num_ik$inchikey <- c(1, 2)
+  expect_identical(harmonize_spectra_df(num_ik)$inchikey, c(1, 2))
+
+  syn_num_df <- raw_df
+  syn_num_df$synonyms <- c(10L, 20L)
+  expect_identical(
+    harmonize_spectra_df(syn_num_df, collapse_synonyms = TRUE)$synonyms,
+    c(10L, 20L)
+  )
+
+  pol_null_ok <- raw_df
+  pol_null_ok$polarity <- c(1L, 1L)
+  pol_null_ok$precursorCharge <- c(1L, 2L)
+  expect_identical(
+    harmonize_spectra_df(pol_null_ok, polarity = NULL)$precursorCharge,
+    c(1L, 2L)
+  )
+
+  pol_null_bad <- pol_null_ok
+  pol_null_bad$precursorCharge <- c(-1L, 2L)
+  expect_error(
+    harmonize_spectra_df(pol_null_bad, polarity = NULL),
+    "Inconsistent 'precursorCharge'"
+  )
+
+  pol_null_chr_chg <- pol_null_ok
+  pol_null_chr_chg$precursorCharge <- c("1", "2")
+  expect_identical(
+    harmonize_spectra_df(pol_null_chr_chg, polarity = NULL)$precursorCharge,
+    c("1", "2")
   )
 })
