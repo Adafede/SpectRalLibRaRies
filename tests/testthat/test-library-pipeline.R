@@ -436,8 +436,12 @@ test_that("prepare_spectral_library handles mocked sources and logger", {
   expect_null(captured$prepare_args$col_ce)
   expect_true(file.exists(log_path))
   log_lines <- readLines(log_path)
-  expect_true(any(grepl("Preparing spectral library: gnps", log_lines)))
-  expect_true(any(grepl("Prepared gnps", log_lines)))
+  expect_true(any(grepl(
+    "Preparing spectral library: gnps",
+    log_lines,
+    fixed = TRUE
+  )))
+  expect_true(any(grepl("Prepared gnps", log_lines, fixed = TRUE)))
   expect_identical(logger::log_appender(), before_app)
 
   res_env <- prepare_spectral_library(

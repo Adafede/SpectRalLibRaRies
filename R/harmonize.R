@@ -7,49 +7,51 @@ clean_character_metadata <- function(x) {
 }
 
 sync_precursor_mz <- function(cols) {
-  has_snake <- "precursor_mz" %in% names(cols)
-  has_camel <- "precursorMz" %in% names(cols)
+  out <- cols
+  has_snake <- "precursor_mz" %in% names(out)
+  has_camel <- "precursorMz" %in% names(out)
   if (!has_snake && !has_camel) {
-    return(cols)
+    return(out)
   }
-  if (has_snake && !is.numeric(cols$precursor_mz)) {
+  if (has_snake && !is.numeric(out$precursor_mz)) {
     stop("Column 'precursor_mz' must be numeric.", call. = FALSE)
   }
-  if (has_camel && !is.numeric(cols$precursorMz)) {
+  if (has_camel && !is.numeric(out$precursorMz)) {
     stop("Column 'precursorMz' must be numeric.", call. = FALSE)
   }
   if (has_snake && has_camel) {
-    na_snake <- is.na(cols$precursor_mz)
-    cols$precursor_mz[na_snake] <- cols$precursorMz[na_snake]
-    na_camel <- is.na(cols$precursorMz)
-    cols$precursorMz[na_camel] <- cols$precursor_mz[na_camel]
+    na_snake <- is.na(out$precursor_mz)
+    out$precursor_mz[na_snake] <- out$precursorMz[na_snake]
+    na_camel <- is.na(out$precursorMz)
+    out$precursorMz[na_camel] <- out$precursor_mz[na_camel]
   } else if (has_snake) {
-    cols$precursorMz <- cols$precursor_mz
+    out$precursorMz <- out$precursor_mz
   } else {
-    cols$precursor_mz <- cols$precursorMz
+    out$precursor_mz <- out$precursorMz
   }
-  cols
+  out
 }
 
 normalize_inchikey_columns <- function(cols) {
-  if (!("inchikey" %in% names(cols)) || !is.character(cols$inchikey)) {
-    return(cols)
+  out <- cols
+  if (!("inchikey" %in% names(out)) || !is.character(out$inchikey)) {
+    return(out)
   }
-  ik <- toupper(cols$inchikey)
-  cols$inchikey <- ik
+  ik <- toupper(out$inchikey)
+  out$inchikey <- ik
   if (
     "inchikey_connectivity_layer" %in%
-      names(cols) &&
-      is.character(cols$inchikey_connectivity_layer)
+      names(out) &&
+      is.character(out$inchikey_connectivity_layer)
   ) {
-    conn <- toupper(cols$inchikey_connectivity_layer)
+    conn <- toupper(out$inchikey_connectivity_layer)
     need_conn <- is.na(conn) &
       !is.na(ik) &
       grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik)
     conn[need_conn] <- substr(ik[need_conn], 1L, 14L)
-    cols$inchikey_connectivity_layer <- conn
+    out$inchikey_connectivity_layer <- conn
   }
-  cols
+  out
 }
 
 normalize_synonyms_column <- function(x) {
@@ -77,12 +79,37 @@ normalize_synonyms_column <- function(x) {
   x
 }
 
+normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
+  if (!is.numeric(chg_raw) && !all(is.na(chg_raw))) {
+    stop("Column 'precursorCharge' must be numeric.", call. = FALSE)
+  }
+  chg_num <- as.numeric(chg_raw)
+  if (is_pos && any(!is.na(chg_num) & (!is.finite(chg_num) | chg_num <= 0))) {
+    stop(
+      "Inconsistent 'precursorCharge' for positive polarity: expected ",
+      "positive charges.",
+      call. = FALSE
+    )
+  }
+  if (!is_pos && any(!is.na(chg_num) & (!is.finite(chg_num) | chg_num >= 0))) {
+    stop(
+      "Inconsistent 'precursorCharge' for negative polarity: expected ",
+      "negative charges.",
+      call. = FALSE
+    )
+  }
+  chg <- as.integer(chg_num)
+  chg[is.na(chg)] <- charge_int
+  chg
+}
+
 apply_polarity_metadata <- function(cols, polarity, n_rows) {
+  out <- cols
   if (is.null(polarity)) {
-    if (all(c("polarity", "precursorCharge") %in% names(cols))) {
-      validate_polarity_charge(cols$polarity, cols$precursorCharge)
+    if (all(c("polarity", "precursorCharge") %in% names(out))) {
+      validate_polarity_charge(out$polarity, out$precursorCharge)
     }
-    return(cols)
+    return(out)
   }
   validate_single_string(polarity, "polarity")
   pol_norm <- tolower(trimws(polarity))
@@ -95,36 +122,17 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
   is_pos <- pol_norm %in% c("pos", "positive")
   pol_int <- if (is_pos) 1L else 0L
   charge_int <- if (is_pos) 1L else -1L
-  cols$polarity <- rep.int(pol_int, n_rows)
-  if ("precursorCharge" %in% names(cols)) {
-    chg_raw <- cols$precursorCharge
-    if (!is.numeric(chg_raw) && !all(is.na(chg_raw))) {
-      stop("Column 'precursorCharge' must be numeric.", call. = FALSE)
-    }
-    chg_num <- as.numeric(chg_raw)
-    if (is_pos && any(!is.na(chg_num) & (!is.finite(chg_num) | chg_num <= 0))) {
-      stop(
-        "Inconsistent 'precursorCharge' for positive polarity: expected ",
-        "positive charges.",
-        call. = FALSE
-      )
-    }
-    if (
-      !is_pos && any(!is.na(chg_num) & (!is.finite(chg_num) | chg_num >= 0))
-    ) {
-      stop(
-        "Inconsistent 'precursorCharge' for negative polarity: expected ",
-        "negative charges.",
-        call. = FALSE
-      )
-    }
-    chg <- as.integer(chg_num)
-    chg[is.na(chg)] <- charge_int
-    cols$precursorCharge <- chg
+  out$polarity <- rep.int(pol_int, n_rows)
+  if ("precursorCharge" %in% names(out)) {
+    out$precursorCharge <- normalize_precursor_charge(
+      out$precursorCharge,
+      is_pos = is_pos,
+      charge_int = charge_int
+    )
   } else {
-    cols$precursorCharge <- rep.int(charge_int, n_rows)
+    out$precursorCharge <- rep.int(charge_int, n_rows)
   }
-  cols
+  out
 }
 
 #' Harmonize metadata in a portable spectral data.frame

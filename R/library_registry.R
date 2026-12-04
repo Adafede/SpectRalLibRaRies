@@ -219,24 +219,25 @@ library_registry <- function() {
 #'
 #' @export
 read_library_paths <- function(paths_file = NULL) {
-  if (is.null(paths_file)) {
+  target_file <- paths_file
+  if (is.null(target_file)) {
     installed_path <- system.file("paths.yaml", package = "SpectRalLibRaRies")
-    paths_file <- if (nzchar(installed_path)) {
+    target_file <- if (nzchar(installed_path)) {
       installed_path
     } else {
       file.path("inst", "paths.yaml")
     }
   }
-  validate_single_string(paths_file, "paths_file")
-  if (!file.exists(paths_file)) {
-    stop("paths_file does not exist: ", paths_file, call. = FALSE)
+  validate_single_string(target_file, "paths_file")
+  if (!file.exists(target_file)) {
+    stop("paths_file does not exist: ", target_file, call. = FALSE)
   }
 
-  cfg <- yaml::read_yaml(paths_file)
+  cfg <- yaml::read_yaml(target_file)
   if (!is.list(cfg) || !is.list(cfg$urls) || length(cfg$urls) == 0L) {
     stop(
       "Invalid library paths configuration in '",
-      paths_file,
+      target_file,
       "': expected non-empty 'urls' mapping.",
       call. = FALSE
     )

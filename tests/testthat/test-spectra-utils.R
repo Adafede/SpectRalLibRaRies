@@ -101,7 +101,7 @@ test_that("spectra_to_df and df_to_spectra validate structural inputs", {
 
 test_that("validate_numeric_peaks handles chunked iteration accurately", {
   val_peaks <- getFromNamespace("validate_numeric_peaks", "SpectRalLibRaRies")
-  good_col <- list(c(10, 20), numeric(0), c(30, 40), c(50), c(60, 70))
+  good_col <- list(c(10, 20), numeric(0), c(30, 40), 50, c(60, 70))
   expect_identical(val_peaks(good_col, "mz", chunk_size = 2L), good_col)
 
   bad_col <- good_col
