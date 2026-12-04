@@ -1,8 +1,13 @@
 clean_character_metadata <- function(x) {
+  if (length(x) == 0L || (anyNA(x) && all(is.na(x)))) {
+    return(x)
+  }
   trimmed <- trimws(x)
   is_missing <- !is.na(trimmed) &
     (!nzchar(trimmed) | trimmed %in% c("NA", "N/A", "null", "NULL"))
-  trimmed[is_missing] <- NA_character_
+  if (any(is_missing)) {
+    trimmed[is_missing] <- NA_character_
+  }
   trimmed
 }
 
@@ -47,31 +52,57 @@ normalize_inchikey_columns <- function(cols) {
     conn <- toupper(out$inchikey_connectivity_layer)
     need_conn <- is.na(conn) &
       !is.na(ik) &
-      grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik)
+      grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik, perl = TRUE)
     conn[need_conn] <- substr(ik[need_conn], 1L, 14L)
     out$inchikey_connectivity_layer <- conn
   }
   out
 }
 
-normalize_synonyms_column <- function(x) {
-  if (is.list(x)) {
-    return(vapply(
-      x,
-      function(el) {
-        if (is.null(el) || length(el) == 0L) {
-          return(NA_character_)
-        }
-        vals <- clean_character_metadata(as.character(el))
-        vals <- unique(vals[!is.na(vals)])
+normalize_synonyms_list <- function(x) {
+  n <- length(x)
+  if (n == 0L) {
+    return(character(0))
+  }
+  lens <- lengths(x)
+  if (all(lens == 0L)) {
+    return(rep.int(NA_character_, n))
+  }
+  flat <- unlist(x, use.names = FALSE)
+  if (!is.character(flat)) {
+    flat <- as.character(unlist(lapply(x, as.character), use.names = FALSE))
+  }
+  flat <- clean_character_metadata(flat)
+  out <- rep.int(NA_character_, n)
+  ends <- cumsum(lens)
+  one_idx <- which(lens == 1L)
+  if (length(one_idx) > 0L) {
+    out[one_idx] <- flat[ends[one_idx]]
+  }
+  multi_idx <- which(lens > 1L)
+  if (length(multi_idx) > 0L) {
+    starts <- ends[multi_idx] - lens[multi_idx] + 1L
+    out[multi_idx] <- vapply(
+      seq_along(multi_idx),
+      function(k) {
+        vals <- flat[starts[k]:ends[multi_idx[k]]]
+        vals <- vals[!is.na(vals)]
         if (length(vals) == 0L) {
           NA_character_
         } else {
-          paste(vals, collapse = "; ")
+          vals <- unique(vals)
+          if (length(vals) == 1L) vals else paste(vals, collapse = "; ")
         }
       },
       character(1)
-    ))
+    )
+  }
+  out
+}
+
+normalize_synonyms_column <- function(x) {
+  if (is.list(x)) {
+    return(normalize_synonyms_list(x))
   }
   if (is.character(x)) {
     return(clean_character_metadata(x))
