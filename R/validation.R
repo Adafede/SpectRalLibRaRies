@@ -96,6 +96,94 @@ validate_polarity_charge <- function(polarity, charge) {
   invisible(NULL)
 }
 
+validate_inchikey_column <- function(ik) {
+  if (!is.character(ik)) {
+    stop("Column 'inchikey' must be character.", call. = FALSE)
+  }
+  ik_valid <- ik[!is.na(ik)]
+  if (
+    length(ik_valid) > 0L &&
+      !all(grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik_valid))
+  ) {
+    stop(
+      "Non-NA values in 'inchikey' must match '^[A-Z]{14}-[A-Z]{10}-[A-Z]$'.",
+      call. = FALSE
+    )
+  }
+  invisible(ik)
+}
+
+validate_adduct_column <- function(ad) {
+  if (!is.character(ad)) {
+    stop("Column 'adduct' must be character.", call. = FALSE)
+  }
+  ad_valid <- ad[!is.na(ad)]
+  if (length(ad_valid) > 0L && !all(nzchar(trimws(ad_valid)))) {
+    stop("Non-NA values in 'adduct' must be non-empty strings.", call. = FALSE)
+  }
+  invisible(ad)
+}
+
+validate_ce_column <- function(ce) {
+  if (is.numeric(ce)) {
+    return(validate_numeric_column(
+      ce,
+      col_name = "collision_energy",
+      predicate = function(v) v >= 0,
+      detail = "finite and >= 0"
+    ))
+  }
+  if (is.character(ce)) {
+    ce_valid <- ce[!is.na(ce)]
+    if (length(ce_valid) > 0L && !all(nzchar(trimws(ce_valid)))) {
+      stop(
+        "Non-NA character values in 'collision_energy' must be non-empty.",
+        call. = FALSE
+      )
+    }
+    return(invisible(ce))
+  }
+  stop(
+    "Column 'collision_energy' must be character or numeric.",
+    call. = FALSE
+  )
+}
+
+validate_polarity_column <- function(pol) {
+  if (is.numeric(pol)) {
+    return(validate_numeric_column(
+      pol,
+      col_name = "polarity",
+      predicate = function(v) v %in% c(-1, 0, 1),
+      detail = "in {-1, 0, 1}"
+    ))
+  }
+  if (is.character(pol)) {
+    pol_valid <- pol[!is.na(pol)]
+    if (
+      length(pol_valid) > 0L &&
+        !all(grepl(
+          "^(pos|neg|positive|negative)$",
+          pol_valid,
+          ignore.case = TRUE
+        ))
+    ) {
+      stop(
+        "Character values in 'polarity' must be positive/negative.",
+        call. = FALSE
+      )
+    }
+    return(invisible(pol))
+  }
+  if (!all(is.na(pol))) {
+    stop(
+      "Column 'polarity' must be numeric, integer, or character.",
+      call. = FALSE
+    )
+  }
+  invisible(pol)
+}
+
 validate_metadata_columns <- function(df) {
   required_meta <- c("precursor_mz", "adduct", "inchikey", "collision_energy")
   missing_meta <- setdiff(required_meta, names(df))
@@ -119,86 +207,13 @@ validate_metadata_columns <- function(df) {
     predicate = function(v) v > 0,
     detail = "finite and strictly positive"
   )
-
-  ik <- df$inchikey
-  if (!is.character(ik)) {
-    stop("Column 'inchikey' must be character.", call. = FALSE)
-  }
-  ik_valid <- ik[!is.na(ik)]
-  if (
-    length(ik_valid) > 0L &&
-      !all(grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik_valid))
-  ) {
-    stop(
-      "Non-NA values in 'inchikey' must match '^[A-Z]{14}-[A-Z]{10}-[A-Z]$'.",
-      call. = FALSE
-    )
-  }
-
-  ad <- df$adduct
-  if (!is.character(ad)) {
-    stop("Column 'adduct' must be character.", call. = FALSE)
-  }
-  ad_valid <- ad[!is.na(ad)]
-  if (length(ad_valid) > 0L && !all(nzchar(trimws(ad_valid)))) {
-    stop("Non-NA values in 'adduct' must be non-empty strings.", call. = FALSE)
-  }
-
-  ce <- df$collision_energy
-  if (is.numeric(ce)) {
-    validate_numeric_column(
-      ce,
-      col_name = "collision_energy",
-      predicate = function(v) v >= 0,
-      detail = "finite and >= 0"
-    )
-  } else if (is.character(ce)) {
-    ce_valid <- ce[!is.na(ce)]
-    if (length(ce_valid) > 0L && !all(nzchar(trimws(ce_valid)))) {
-      stop(
-        "Non-NA character values in 'collision_energy' must be non-empty.",
-        call. = FALSE
-      )
-    }
-  } else {
-    stop(
-      "Column 'collision_energy' must be character or numeric.",
-      call. = FALSE
-    )
-  }
+  validate_inchikey_column(df$inchikey)
+  validate_adduct_column(df$adduct)
+  validate_ce_column(df$collision_energy)
 
   if ("polarity" %in% names(df)) {
-    pol <- df$polarity
-    if (is.numeric(pol)) {
-      validate_numeric_column(
-        pol,
-        col_name = "polarity",
-        predicate = function(v) v %in% c(-1, 0, 1),
-        detail = "in {-1, 0, 1}"
-      )
-    } else if (is.character(pol)) {
-      pol_valid <- pol[!is.na(pol)]
-      if (
-        length(pol_valid) > 0L &&
-          !all(grepl(
-            "^(pos|neg|positive|negative)$",
-            pol_valid,
-            ignore.case = TRUE
-          ))
-      ) {
-        stop(
-          "Character values in 'polarity' must be positive/negative.",
-          call. = FALSE
-        )
-      }
-    } else if (!all(is.na(pol))) {
-      stop(
-        "Column 'polarity' must be numeric, integer, or character.",
-        call. = FALSE
-      )
-    }
+    validate_polarity_column(df$polarity)
   }
-
   if ("precursorCharge" %in% names(df)) {
     validate_numeric_column(
       df$precursorCharge,
@@ -207,7 +222,6 @@ validate_metadata_columns <- function(df) {
       detail = "finite and non-zero"
     )
   }
-
   if (all(c("polarity", "precursorCharge") %in% names(df))) {
     validate_polarity_charge(df$polarity, df$precursorCharge)
   }
