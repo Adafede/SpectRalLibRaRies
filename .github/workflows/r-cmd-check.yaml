@@ -88,9 +88,9 @@ jobs:
             print(cov)
             pct <- covr::percent_coverage(cov)
             cat(sprintf("Lightweight line coverage: %.2f%%\n", pct))
-            if (pct < 95) {
+            if (pct < 100) {
               stop(sprintf(
-                "Lightweight line coverage (%.2f%%) is below the 95%% floor.",
+                "Lightweight line coverage (%.2f%%) is below the 100%% floor.",
                 pct
               ))
             }
