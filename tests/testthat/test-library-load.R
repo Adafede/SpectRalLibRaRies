@@ -38,7 +38,40 @@ test_that("load_spectral_library mocks datasets and collapse_synonyms", {
   df_raw <- load_spectral_library("multims2", polarity = "neg")
   expect_identical(class(df_raw), "data.frame")
   expect_true(is.list(df_raw$synonyms))
+  expect_false("library" %in% names(df_raw))
+  expect_false("polarity" %in% names(df_raw))
+  expect_identical(df_raw$inchikey[1L], "ryyvlzvuvijvgh-uhfffaoysa-n")
   expect_identical(state$requested[1L], "multims2_neg")
+
+  expect_error(
+    load_spectral_library(
+      "multims2",
+      polarity = "neg",
+      harmonize = FALSE,
+      validate = TRUE
+    ),
+    "inchikey"
+  )
+
+  testthat::with_mocked_bindings(
+    load_dataset_object = function(ds_name) {
+      bad_df <- make_mock_df()
+      bad_df$mz[[1L]][1L] <- -1
+      bad_df
+    },
+    .package = "SpectRalLibRaRies",
+    {
+      expect_error(
+        load_spectral_library(
+          "multims2",
+          polarity = "neg",
+          as = "Spectra",
+          validate = FALSE
+        ),
+        "finite and non-negative"
+      )
+    }
+  )
 
   df_keep_syn <- load_spectral_library(
     "multims2",

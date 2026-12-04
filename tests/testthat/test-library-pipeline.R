@@ -9,6 +9,11 @@ test_that("library_registry and read_library_paths align cleanly", {
   cfg <- read_library_paths()
   expect_true(is.list(cfg$urls))
   expect_true(all(reg$yaml_key %in% names(cfg$urls)))
+
+  spec_fn <- getFromNamespace("get_library_spec", "SpectRalLibRaRies")
+  spec <- spec_fn("multims2")
+  expect_identical(class(spec), "data.frame")
+  expect_identical(nrow(spec), 1L)
 })
 
 test_that("read_library_paths validates path and YAML structure", {
@@ -18,6 +23,16 @@ test_that("read_library_paths validates path and YAML structure", {
   on.exit(unlink(bad_yaml), add = TRUE)
   writeLines("other_key:\n  foo: bar", bad_yaml)
   expect_error(read_library_paths(bad_yaml), "urls")
+
+  scalar_yaml <- tempfile(fileext = ".yaml")
+  on.exit(unlink(scalar_yaml), add = TRUE)
+  writeLines("just_a_string", scalar_yaml)
+  expect_error(read_library_paths(scalar_yaml), "urls")
+
+  empty_urls_yaml <- tempfile(fileext = ".yaml")
+  on.exit(unlink(empty_urls_yaml), add = TRUE)
+  writeLines("urls: {}", empty_urls_yaml)
+  expect_error(read_library_paths(empty_urls_yaml), "urls")
 
   src_dir <- tempfile("paths_fallback_")
   dir.create(file.path(src_dir, "inst"), recursive = TRUE)
@@ -50,9 +65,17 @@ test_that("decompress_gzip_file handles valid and malformed inputs", {
   writeLines(payload, con)
   close(con)
 
-  out_path <- decompress_fn(gz_path)
+  out_path <- expect_no_warning(decompress_fn(gz_path))
   expect_true(file.exists(out_path))
   expect_identical(readLines(out_path), payload)
+
+  expect_no_warning(decompress_fn(gz_path, dest = out_path))
+  new_dest <- file.path(tmp_dir, "fresh.mgf")
+  expect_identical(
+    decompress_fn(gz_path, dest = new_dest, overwrite = FALSE),
+    new_dest
+  )
+  expect_identical(readLines(new_dest), payload)
 
   expect_error(
     decompress_fn(gz_path, dest = out_path, overwrite = FALSE),
@@ -89,7 +112,7 @@ test_that("extract_zip_member extracts single matching archive entry", {
   utils::zip(zipfile = zip_path, files = mgf_rel, flags = "-q")
   unlink(file.path(tmp_dir, "repo-abc123"), recursive = TRUE)
 
-  exdir <- file.path(tmp_dir, "out")
+  exdir <- file.path(tmp_dir, "nested", "out")
   extracted <- extract_fn(
     zip_path = zip_path,
     member_pattern = "multims2_spectra\\.mgf$",
@@ -166,6 +189,8 @@ test_that("read_prepared_tsv reads plain and gzipped TSVs cleanly", {
       "Cn1cnc2[nH]c(=O)n(C)c(=O)c12"
     ),
     organism_name = c(NA_character_, NA_character_),
+    "extra col" = c("a", "b"),
+    check.names = FALSE,
     stringsAsFactors = FALSE
   )
 
@@ -188,7 +213,7 @@ test_that("export_library_rda validates inputs and writes RDA files", {
   tmp_root <- tempfile("export_test_")
   exp_dir <- file.path(tmp_root, "interim", "spectra", "exp")
   sop_dir <- file.path(tmp_root, "interim", "sop")
-  out_dir <- file.path(tmp_root, "out")
+  out_dir <- file.path(tmp_root, "deep", "out")
   dir.create(exp_dir, recursive = TRUE)
   dir.create(sop_dir, recursive = TRUE)
   on.exit(unlink(tmp_root, recursive = TRUE), add = TRUE)
@@ -306,7 +331,11 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     file.path(exp_dir, "multims2_neg.rds"),
     file.path(bad_exp_dir, "multims2_neg.rds")
   )
-  bad_sop <- data.frame(structure_smiles = "C", stringsAsFactors = FALSE)
+  bad_sop <- data.frame(
+    structure_smiles = "C",
+    structure_smiles_no_stereo = "C",
+    stringsAsFactors = FALSE
+  )
   con_bad <- gzfile(file.path(bad_sop_dir, "multims2_prepared.tsv.gz"), "wt")
   utils::write.table(
     bad_sop,
@@ -323,6 +352,48 @@ test_that("export_library_rda validates inputs and writes RDA files", {
       out_dir = out_dir
     ),
     "missing column"
+  )
+
+  one_missing_dir <- file.path(tmp_root, "one_missing")
+  dir.create(file.path(one_missing_dir, "spectra", "exp"), recursive = TRUE)
+  dir.create(file.path(one_missing_dir, "sop"), recursive = TRUE)
+  file.copy(
+    file.path(exp_dir, "multims2_pos.rds"),
+    file.path(one_missing_dir, "spectra", "exp", "multims2_pos.rds")
+  )
+  file.copy(
+    file.path(exp_dir, "multims2_neg.rds"),
+    file.path(one_missing_dir, "spectra", "exp", "multims2_neg.rds")
+  )
+  expect_error(
+    export_library_rda("multims2", interim_dir = one_missing_dir),
+    "Missing interim file"
+  )
+
+  bad_meta_dir <- file.path(tmp_root, "bad_meta")
+  dir.create(file.path(bad_meta_dir, "spectra", "exp"), recursive = TRUE)
+  dir.create(file.path(bad_meta_dir, "sop"), recursive = TRUE)
+  bad_pol_df <- make_pol_df(1L, "[M+H]+")
+  bad_pol_df$inchikey <- "BAD_IK"
+  saveRDS(
+    df_to_spectra(bad_pol_df),
+    file.path(bad_meta_dir, "spectra", "exp", "multims2_pos.rds")
+  )
+  saveRDS(
+    df_to_spectra(make_pol_df(-1L, "[M-H]-")),
+    file.path(bad_meta_dir, "spectra", "exp", "multims2_neg.rds")
+  )
+  file.copy(
+    file.path(sop_dir, "multims2_prepared.tsv.gz"),
+    file.path(bad_meta_dir, "sop", "multims2_prepared.tsv.gz")
+  )
+  expect_error(
+    export_library_rda(
+      "multims2",
+      interim_dir = bad_meta_dir,
+      out_dir = out_dir
+    ),
+    "inchikey"
   )
 
   expect_error(
@@ -347,7 +418,7 @@ test_that("export_library_rda validates inputs and writes RDA files", {
       out_dir = out_dir,
       compress = "lzma"
     ),
-    "compress"
+    "compress must be one of"
   )
   expect_error(
     export_library_rda(
@@ -423,10 +494,10 @@ test_that("prepare_spectral_library handles mocked sources and logger", {
   )
 
   before_app <- logger::log_appender()
-  log_path <- file.path(tmp_root, "logs", "gnps.log")
+  log_path <- file.path(tmp_root, "deep", "logs", "gnps.log")
   res_gnps <- prepare_spectral_library(
     "gnps",
-    source_dir = file.path(tmp_root, "src_gnps"),
+    source_dir = file.path(tmp_root, "deep_src", "a", "src_gnps"),
     log_file = log_path
   )
   expect_identical(res_gnps$status, "ok")
@@ -514,6 +585,26 @@ test_that("prepare_spectral_library validates config and restores logger", {
       "massbank",
       source_dir = tmp_root,
       paths_file = no_url_yaml
+    ),
+    "Missing URL or version"
+  )
+
+  no_ver_yaml <- file.path(tmp_root, "no_ver.yaml")
+  writeLines(
+    c(
+      "urls:",
+      "  massbank:",
+      "    url: https://example.org",
+      "    patterns:",
+      "      a: a.msp"
+    ),
+    no_ver_yaml
+  )
+  expect_error(
+    prepare_spectral_library(
+      "massbank",
+      source_dir = tmp_root,
+      paths_file = no_ver_yaml
     ),
     "Missing URL or version"
   )

@@ -65,6 +65,10 @@ test_that("df_to_spectra and spectra_to_df preserve list-column metadata", {
 test_that("spectra_to_df and df_to_spectra validate structural inputs", {
   expect_error(spectra_to_df("not_spectra"), "Spectra object")
   expect_error(
+    validate_spectra_df(list(mz = list(), intensity = list())),
+    "df must be a data.frame"
+  )
+  expect_error(
     df_to_spectra(list(mz = list(), intensity = list())),
     "data.frame"
   )
@@ -73,8 +77,22 @@ test_that("spectra_to_df and df_to_spectra validate structural inputs", {
   expect_error(df_to_spectra(df, validate = NA), "validate")
   expect_error(
     df_to_spectra(df[, setdiff(names(df), "intensity"), drop = FALSE]),
-    "intensity"
+    "Missing required peak column\\(s\\): intensity"
   )
+
+  expect_error(validate_spectra_df(df[0L, , drop = FALSE]), regexp = NA)
+  no_meta_df <- df[, c("mz", "intensity"), drop = FALSE]
+  expect_identical(validate_spectra_df(no_meta_df), no_meta_df)
+
+  one_peak_bad <- df[1L, , drop = FALSE]
+  one_peak_bad$mz <- list(-0.5)
+  one_peak_bad$intensity <- list(10)
+  expect_error(validate_spectra_df(one_peak_bad), "finite and non-negative")
+
+  zero_peak_ok <- df[1L, , drop = FALSE]
+  zero_peak_ok$mz <- list(c(0, 100))
+  zero_peak_ok$intensity <- list(c(0, 50))
+  expect_identical(validate_spectra_df(zero_peak_ok), zero_peak_ok)
 
   bad_type <- df
   bad_type$mz <- c(100, 200)
@@ -121,9 +139,15 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
     missing_df <- df[, setdiff(names(df), req_col), drop = FALSE]
     expect_error(
       validate_spectra_df(missing_df, check_metadata = TRUE),
-      req_col
+      paste0("Missing required metadata column\\(s\\): ", req_col)
     )
   }
+
+  no_chg_ok <- df[, setdiff(names(df), "precursorCharge"), drop = FALSE]
+  expect_identical(
+    validate_spectra_df(no_chg_ok, check_metadata = TRUE),
+    no_chg_ok
+  )
 
   no_pol_df <- df[,
     setdiff(names(df), c("polarity", "precursorCharge")),
@@ -162,6 +186,12 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
     bad_df$inchikey[1L] <- bad_ik
     expect_error(validate_spectra_df(bad_df, check_metadata = TRUE), "inchikey")
   }
+  bad_ik_one <- df[1L, , drop = FALSE]
+  bad_ik_one$inchikey <- "INVALID"
+  expect_error(
+    validate_spectra_df(bad_ik_one, check_metadata = TRUE),
+    "inchikey"
+  )
 
   bad_ad_type <- df
   bad_ad_type$adduct <- c(1, 2)
@@ -170,8 +200,8 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
     "character"
   )
 
-  bad_adduct <- df
-  bad_adduct$adduct[1L] <- "   "
+  bad_adduct <- df[1L, , drop = FALSE]
+  bad_adduct$adduct <- "   "
   expect_error(validate_spectra_df(bad_adduct, check_metadata = TRUE), "adduct")
 
   bad_ce_type <- df
@@ -181,8 +211,8 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
     "character or numeric"
   )
 
-  bad_ce_chr <- df
-  bad_ce_chr$collision_energy[1L] <- " "
+  bad_ce_chr <- df[1L, , drop = FALSE]
+  bad_ce_chr$collision_energy <- " "
   expect_error(
     validate_spectra_df(bad_ce_chr, check_metadata = TRUE),
     "collision_energy"
@@ -207,14 +237,14 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
   expect_error(validate_spectra_df(bad_pol, check_metadata = TRUE), "polarity")
 
   ok_pol_chr <- df
-  ok_pol_chr$polarity <- c("positive", "pos")
+  ok_pol_chr$polarity <- c("POSITIVE", "Pos")
   expect_identical(
     validate_spectra_df(ok_pol_chr, check_metadata = TRUE),
     ok_pol_chr
   )
 
-  bad_pol_chr <- df
-  bad_pol_chr$polarity <- c("positive", "weird")
+  bad_pol_chr <- df[1L, , drop = FALSE]
+  bad_pol_chr$polarity <- "weird"
   expect_error(
     validate_spectra_df(bad_pol_chr, check_metadata = TRUE),
     "positive/negative"
@@ -260,6 +290,29 @@ test_that("validate_spectra_df enforces metadata invariants when requested", {
   expect_error(
     validate_spectra_df(mismatch_neg, check_metadata = TRUE),
     "Inconsistent 'precursorCharge'"
+  )
+
+  mismatch_neg_num <- df
+  mismatch_neg_num$polarity <- c(0L, 0L)
+  expect_error(
+    validate_spectra_df(mismatch_neg_num, check_metadata = TRUE),
+    "negative polarity requires negative"
+  )
+
+  mismatch_pos_chr <- df
+  mismatch_pos_chr$polarity <- c(NA_character_, "pos")
+  mismatch_pos_chr$precursorCharge <- c(1L, -1L)
+  expect_error(
+    validate_spectra_df(mismatch_pos_chr, check_metadata = TRUE),
+    "positive polarity requires positive"
+  )
+
+  na_pol_neg_chg <- df
+  na_pol_neg_chg$polarity <- c(NA_character_, "neg")
+  na_pol_neg_chg$precursorCharge <- c(-1L, -1L)
+  expect_identical(
+    validate_spectra_df(na_pol_neg_chg, check_metadata = TRUE),
+    na_pol_neg_chg
   )
 
   unknown_pol <- df
@@ -366,11 +419,26 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
 
   syn_list_df <- raw_df
   syn_list_df$synonyms <- list(c(" SynA ", "SynA", "NA"), NULL)
+  expect_true(is.list(harmonize_spectra_df(syn_list_df)$synonyms))
   expect_true(is.list(
     harmonize_spectra_df(syn_list_df, collapse_synonyms = FALSE)$synonyms
   ))
   harm_syn_list <- harmonize_spectra_df(syn_list_df, collapse_synonyms = TRUE)
   expect_identical(harm_syn_list$synonyms, c("SynA", NA_character_))
+
+  syn_offset_df <- raw_df
+  syn_offset_df$synonyms <- list(a = " First ", b = c(" Second ", " Third "))
+  expect_identical(
+    harmonize_spectra_df(syn_offset_df, collapse_synonyms = TRUE)$synonyms,
+    c("First", "Second; Third")
+  )
+  expect_identical(
+    harmonize_spectra_df(
+      syn_offset_df[1L, , drop = FALSE],
+      collapse_synonyms = TRUE
+    )$synonyms,
+    "First"
+  )
 
   syn_empty_df <- raw_df
   syn_empty_df$synonyms <- list(character(0), c("  ", "N/A"))
@@ -422,15 +490,46 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
   expect_identical(nrow(empty_harm), 0L)
   expect_identical(empty_harm$polarity, integer(0))
 
-  expect_error(harmonize_spectra_df(raw_df, polarity = "neutral"), "polarity")
+  expect_error(
+    harmonize_spectra_df(raw_df, polarity = "neutral"),
+    "polarity must be one of"
+  )
   expect_error(harmonize_spectra_df(raw_df, library = ""), "library")
+  expect_error(harmonize_spectra_df(raw_df, library = NA_character_), "library")
+  expect_error(harmonize_spectra_df(raw_df, library = c("a", "b")), "library")
+  expect_error(harmonize_spectra_df(raw_df, library = 123), "library")
   expect_error(
     harmonize_spectra_df(raw_df, collapse_synonyms = NA),
     "collapse_synonyms"
   )
+  expect_false("library" %in% names(harmonize_spectra_df(raw_df)))
 
   no_ik <- raw_df[, setdiff(names(raw_df), "inchikey"), drop = FALSE]
   expect_false("inchikey" %in% names(harmonize_spectra_df(no_ik)))
+
+  no_conn <- raw_df[,
+    setdiff(names(raw_df), "inchikey_connectivity_layer"),
+    drop = FALSE
+  ]
+  expect_false(
+    "inchikey_connectivity_layer" %in% names(harmonize_spectra_df(no_conn))
+  )
+
+  keep_conn <- raw_df
+  keep_conn$inchikey <- c("ryyvlzvuvijvgh-uhfffaoysa-n", "invalid-ik")
+  keep_conn$inchikey_connectivity_layer <- c("EXISTINGCONN12", NA_character_)
+  harm_conn <- harmonize_spectra_df(keep_conn)
+  expect_identical(
+    harm_conn$inchikey_connectivity_layer,
+    c("EXISTINGCONN12", NA_character_)
+  )
+
+  num_conn <- raw_df
+  num_conn$inchikey_connectivity_layer <- c(1, 2)
+  expect_identical(
+    harmonize_spectra_df(num_conn)$inchikey_connectivity_layer,
+    c(1, 2)
+  )
 
   num_ik <- raw_df
   num_ik$inchikey <- c(1, 2)
@@ -459,9 +558,36 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
   )
 
   pol_null_chr_chg <- pol_null_ok
-  pol_null_chr_chg$precursorCharge <- c("1", "2")
+  pol_null_chr_chg$precursorCharge <- c("-1", "-2")
   expect_identical(
     harmonize_spectra_df(pol_null_chr_chg, polarity = NULL)$precursorCharge,
-    c("1", "2")
+    c("-1", "-2")
+  )
+
+  zero_chg <- raw_df
+  zero_chg$precursorCharge <- c(0L, 1L)
+  expect_error(
+    harmonize_spectra_df(zero_chg, polarity = "pos"),
+    "positive charges"
+  )
+  zero_chg_neg <- raw_df
+  zero_chg_neg$precursorCharge <- c(0L, -1L)
+  expect_error(
+    harmonize_spectra_df(zero_chg_neg, polarity = "neg"),
+    "negative charges"
+  )
+  expect_error(
+    harmonize_spectra_df(
+      transform(zero_chg, polarity = c(1L, 1L)),
+      polarity = NULL
+    ),
+    "positive precursorCharge"
+  )
+  expect_error(
+    harmonize_spectra_df(
+      transform(zero_chg_neg, polarity = c(0L, 0L)),
+      polarity = NULL
+    ),
+    "negative precursorCharge"
   )
 })
