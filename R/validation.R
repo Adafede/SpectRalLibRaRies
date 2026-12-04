@@ -103,7 +103,7 @@ validate_inchikey_column <- function(ik) {
   ik_valid <- ik[!is.na(ik)]
   if (
     length(ik_valid) > 0L &&
-      !all(grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik_valid))
+      !all(grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik_valid, perl = TRUE))
   ) {
     stop(
       "Non-NA values in 'inchikey' must match '^[A-Z]{14}-[A-Z]{10}-[A-Z]$'.",
@@ -165,7 +165,8 @@ validate_polarity_column <- function(pol) {
         !all(grepl(
           "^(pos|neg|positive|negative)$",
           pol_valid,
-          ignore.case = TRUE
+          ignore.case = TRUE,
+          perl = TRUE
         ))
     ) {
       stop(

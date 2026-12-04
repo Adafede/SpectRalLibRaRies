@@ -379,6 +379,34 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
     c(NA_character_, NA_character_)
   )
 
+  syn_zero_df <- raw_df
+  syn_zero_df$synonyms <- list(NULL, character(0))
+  expect_identical(
+    harmonize_spectra_df(syn_zero_df, collapse_synonyms = TRUE)$synonyms,
+    c(NA_character_, NA_character_)
+  )
+
+  syn_one_df <- raw_df
+  syn_one_df$synonyms <- list(" Solo ", NULL)
+  expect_identical(
+    harmonize_spectra_df(syn_one_df, collapse_synonyms = TRUE)$synonyms,
+    c("Solo", NA_character_)
+  )
+
+  syn_mixed_df <- raw_df
+  syn_mixed_df$synonyms <- list(c(1L, 2L), 3L)
+  expect_identical(
+    harmonize_spectra_df(syn_mixed_df, collapse_synonyms = TRUE)$synonyms,
+    c("1; 2", "3")
+  )
+
+  syn_rows0_df <- raw_df[0L, , drop = FALSE]
+  syn_rows0_df$synonyms <- list()
+  expect_identical(
+    harmonize_spectra_df(syn_rows0_df, collapse_synonyms = TRUE)$synonyms,
+    character(0)
+  )
+
   syn_chr_df <- raw_df
   syn_chr_df$synonyms <- c(" Caf ", "NA")
   expect_identical(
