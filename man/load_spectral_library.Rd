@@ -64,3 +64,7 @@ length(gnps)
 }
 
 }
+\seealso{
+\code{\link[=load_prepared_structures]{load_prepared_structures()}}, \code{\link[=harmonize_spectra_df]{harmonize_spectra_df()}},
+\code{\link[=validate_spectra_df]{validate_spectra_df()}}, \code{\link[=df_to_spectra]{df_to_spectra()}}
+}

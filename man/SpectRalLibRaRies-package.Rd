@@ -6,7 +6,7 @@
 \alias{SpectRalLibRaRies-package}
 \title{SpectRalLibRaRies: Spectral Libraries from Multiple MS/MS Databases}
 \description{
-A collection of MS/MS spectral libraries from major databases for metabolite annotation and mass spectrometry data analysis. Data is stored as portable data.frames with peaks (mz/intensity) as list columns, compatible with the Spectra package for RforMassSpectrometry workflows.
+A collection of MS/MS spectral libraries from major databases for metabolite annotation and mass spectrometry data analysis. Data is stored as portable data.frames with peaks (mz/intensity) as list columns, compatible with the 'Spectra' package for 'RforMassSpectrometry' workflows.
 }
 \seealso{
 Useful links:

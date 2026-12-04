@@ -48,3 +48,6 @@ df$intensity <- list(c(40, 100))
 harmonize_spectra_df(df, polarity = "pos", library = "example")
 
 }
+\seealso{
+\code{\link[=validate_spectra_df]{validate_spectra_df()}}, \code{\link[=load_spectral_library]{load_spectral_library()}}
+}

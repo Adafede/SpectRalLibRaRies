@@ -36,3 +36,7 @@ df$intensity <- list(c(40, 100, 80))
 validate_spectra_df(df, check_metadata = TRUE)
 
 }
+\seealso{
+\code{\link[=harmonize_spectra_df]{harmonize_spectra_df()}}, \code{\link[=df_to_spectra]{df_to_spectra()}},
+\code{\link[=load_spectral_library]{load_spectral_library()}}
+}

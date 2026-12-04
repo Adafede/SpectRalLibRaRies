@@ -9,6 +9,8 @@
 #' @return A `data.frame` with metadata columns plus `mz` and `intensity` as
 #'   list columns (one entry per spectrum).
 #'
+#' @seealso [df_to_spectra()], [validate_spectra_df()]
+#'
 #' @examples
 #' df <- data.frame(
 #'   compound_name = "Caffeine",
@@ -55,6 +57,9 @@ spectra_to_df <- function(spectra) {
 #'   `Spectra` object.
 #'
 #' @return A `Spectra` object.
+#'
+#' @seealso [spectra_to_df()], [validate_spectra_df()],
+#'   [load_spectral_library()]
 #'
 #' @examples
 #' df <- data.frame(

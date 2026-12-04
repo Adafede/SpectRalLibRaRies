@@ -34,3 +34,7 @@ sp <- df_to_spectra(df)
 length(sp)
 
 }
+\seealso{
+\code{\link[=spectra_to_df]{spectra_to_df()}}, \code{\link[=validate_spectra_df]{validate_spectra_df()}},
+\code{\link[=load_spectral_library]{load_spectral_library()}}
+}

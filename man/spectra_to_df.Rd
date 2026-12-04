@@ -31,3 +31,6 @@ restored <- spectra_to_df(sp)
 nrow(restored)
 
 }
+\seealso{
+\code{\link[=df_to_spectra]{df_to_spectra()}}, \code{\link[=validate_spectra_df]{validate_spectra_df()}}
+}

@@ -78,7 +78,7 @@ NULL
 #'
 #' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
-#' @source MassBank database (<https://www.massbank.jp/>).
+#' @source MassBank database (<https://massbank.jp/MassBank/>).
 #'
 #' @examples
 #' \donttest{
@@ -99,7 +99,7 @@ NULL
 #'
 #' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
-#' @source MassBank database (<https://www.massbank.jp/>).
+#' @source MassBank database (<https://massbank.jp/MassBank/>).
 #'
 #' @examples
 #' \donttest{
@@ -357,7 +357,7 @@ NULL
 #'
 #' @format Same 3-column `data.frame` schema as [gnps_prepared].
 #'
-#' @source MassBank database (<https://www.massbank.jp/>).
+#' @source MassBank database (<https://massbank.jp/MassBank/>).
 #'
 #' @examples
 #' \donttest{
