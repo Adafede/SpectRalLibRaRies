@@ -14,8 +14,11 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
   }
   local_files <- file.path(source_dir, basename(patterns))
 
+  is_cfg_str <- function(v) {
+    is.character(v) && length(v) == 1L && !is.na(v) && nzchar(trimws(v))
+  }
   if (identical(spec$download_mode, "zenodo")) {
-    if (is.null(url_cfg$doi) || !nzchar(url_cfg$doi)) {
+    if (!is_cfg_str(url_cfg$doi)) {
       stop("Missing Zenodo DOI for library '", spec$id, "'.", call. = FALSE)
     }
     Map(
@@ -30,7 +33,7 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
       local_files
     )
   } else {
-    if (is.null(url_cfg$url) || is.null(url_cfg$version)) {
+    if (!is_cfg_str(url_cfg$url) || !is_cfg_str(url_cfg$version)) {
       stop(
         "Missing URL or version configuration for library '",
         spec$id,
@@ -49,16 +52,27 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
   }
 
   if (identical(spec$archive_type, "gzip")) {
-    return(vapply(local_files, decompress_gzip_file, character(1)))
+    return(unname(vapply(local_files, decompress_gzip_file, character(1))))
   }
   if (identical(spec$archive_type, "zip")) {
-    return(vapply(
+    return(unname(vapply(
       local_files,
       extract_zip_member,
       character(1),
       member_pattern = spec$zip_member_pattern,
       exdir = source_dir
-    ))
+    )))
+  }
+  dl_sizes <- file.info(local_files)$size
+  missing_dl <- !file.exists(local_files) | is.na(dl_sizes) | dl_sizes <= 0
+  if (any(missing_dl)) {
+    stop(
+      "Downloaded file(s) missing or empty for '",
+      spec$id,
+      "': ",
+      paste(local_files[missing_dl], collapse = ", "),
+      call. = FALSE
+    )
   }
   local_files
 }
@@ -242,6 +256,23 @@ export_library_rda <- function(
     )
   }
 
+  prepared_df <- read_prepared_tsv(in_files[["prepared"]])
+  req_sop <- c(
+    "structure_smiles",
+    "structure_smiles_no_stereo",
+    "organism_name"
+  )
+  missing_sop <- setdiff(req_sop, names(prepared_df))
+  if (length(missing_sop) > 0L) {
+    stop(
+      "Prepared SOP table for '",
+      spec$id,
+      "' is missing column(s): ",
+      paste(missing_sop, collapse = ", "),
+      call. = FALSE
+    )
+  }
+
   if (!dir.exists(out_dir)) {
     dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -260,7 +291,11 @@ export_library_rda <- function(
       df <- harmonize_spectra_df(df, polarity = pol, library = spec$nam_lib)
     }
     if (isTRUE(validate)) {
-      validate_spectra_df(df, check_metadata = TRUE)
+      if (isTRUE(harmonize)) {
+        validate_metadata_columns(df)
+      } else {
+        validate_spectra_df(df, check_metadata = TRUE)
+      }
     }
     obj_name <- paste0(spec$dataset_prefix, "_", pol)
     save_named_object_rda(
@@ -272,22 +307,6 @@ export_library_rda <- function(
     rm(df)
   }
 
-  prepared_df <- read_prepared_tsv(in_files[["prepared"]])
-  req_sop <- c(
-    "structure_smiles",
-    "structure_smiles_no_stereo",
-    "organism_name"
-  )
-  missing_sop <- setdiff(req_sop, names(prepared_df))
-  if (length(missing_sop) > 0L) {
-    stop(
-      "Prepared SOP table for '",
-      spec$id,
-      "' is missing column(s): ",
-      paste(missing_sop, collapse = ", "),
-      call. = FALSE
-    )
-  }
   save_named_object_rda(
     obj = prepared_df,
     obj_name = paste0(spec$dataset_prefix, "_prepared"),

@@ -319,6 +319,38 @@ test_that("export_library_rda validates inputs and writes RDA files", {
   expect_identical(basename(written_pref[["pos"]]), "gnps_pos.rda")
   expect_true(all(file.exists(written_pref)))
 
+  raw_val_exp <- file.path(tmp_root, "raw_val_interim", "spectra", "exp")
+  raw_val_sop <- file.path(tmp_root, "raw_val_interim", "sop")
+  dir.create(raw_val_exp, recursive = TRUE)
+  dir.create(raw_val_sop, recursive = TRUE)
+  make_valid_pol_df <- function(pol_val, chg_val, adduct_str) {
+    d <- make_pol_df(chg_val, adduct_str)
+    d$inchikey <- "RYYVLZVUVIJVGH-UHFFFAOYSA-N"
+    d$polarity <- pol_val
+    d
+  }
+  saveRDS(
+    df_to_spectra(make_valid_pol_df(1L, 1L, "[M+H]+")),
+    file.path(raw_val_exp, "multims2_pos.rds")
+  )
+  saveRDS(
+    df_to_spectra(make_valid_pol_df(0L, -1L, "[M-H]-")),
+    file.path(raw_val_exp, "multims2_neg.rds")
+  )
+  file.copy(
+    file.path(sop_dir, "multims2_prepared.tsv.gz"),
+    file.path(raw_val_sop, "multims2_prepared.tsv.gz")
+  )
+  raw_val_dir <- file.path(tmp_root, "out_raw_validated")
+  written_raw_val <- export_library_rda(
+    library = "multims2",
+    interim_dir = file.path(tmp_root, "raw_val_interim"),
+    out_dir = raw_val_dir,
+    harmonize = FALSE,
+    validate = TRUE
+  )
+  expect_true(all(file.exists(written_raw_val)))
+
   bad_sop_dir <- file.path(tmp_root, "bad_interim", "sop")
   bad_exp_dir <- file.path(tmp_root, "bad_interim", "spectra", "exp")
   dir.create(bad_sop_dir, recursive = TRUE)
@@ -345,14 +377,16 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     quote = FALSE
   )
   close(con_bad)
+  bad_sop_out <- file.path(tmp_root, "bad_sop_out")
   expect_error(
     export_library_rda(
       "multims2",
       interim_dir = file.path(tmp_root, "bad_interim"),
-      out_dir = out_dir
+      out_dir = bad_sop_out
     ),
     "missing column"
   )
+  expect_false(dir.exists(bad_sop_out))
 
   one_missing_dir <- file.path(tmp_root, "one_missing")
   dir.create(file.path(one_missing_dir, "spectra", "exp"), recursive = TRUE)
@@ -607,6 +641,55 @@ test_that("prepare_spectral_library validates config and restores logger", {
       paths_file = no_ver_yaml
     ),
     "Missing URL or version"
+  )
+
+  blank_doi_yaml <- file.path(tmp_root, "blank_doi.yaml")
+  writeLines(
+    "urls:\n  gnps:\n    doi: '   '\n    patterns:\n      a: a.mgf",
+    blank_doi_yaml
+  )
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      source_dir = tmp_root,
+      paths_file = blank_doi_yaml
+    ),
+    "Missing Zenodo DOI"
+  )
+
+  blank_url_yaml <- file.path(tmp_root, "blank_url.yaml")
+  writeLines(
+    c(
+      "urls:",
+      "  massbank:",
+      "    url: '  '",
+      "    version: '2025'",
+      "    patterns:",
+      "      a: a.msp"
+    ),
+    blank_url_yaml
+  )
+  expect_error(
+    prepare_spectral_library(
+      "massbank",
+      source_dir = tmp_root,
+      paths_file = blank_url_yaml
+    ),
+    "Missing URL or version"
+  )
+
+  testthat::local_mocked_bindings(
+    get_last_version_from_zenodo = function(doi, pattern, path) {
+      invisible(path)
+    },
+    .package = "tima"
+  )
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      source_dir = file.path(tmp_root, "src_empty_dl")
+    ),
+    "Downloaded file\\(s\\) missing or empty"
   )
 
   testthat::local_mocked_bindings(
