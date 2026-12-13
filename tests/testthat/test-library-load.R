@@ -104,6 +104,16 @@ test_that("load_spectral_library mocks datasets and collapse_synonyms", {
   expect_s4_class(sp_coll_syn, "Spectra")
   expect_identical(length(sp_coll_syn), 2L)
 
+  sp_harm_noval <- load_spectral_library(
+    "multims2",
+    polarity = "neg",
+    as = "Spectra",
+    harmonize = TRUE,
+    validate = FALSE
+  )
+  expect_s4_class(sp_harm_noval, "Spectra")
+  expect_identical(length(sp_harm_noval), 2L)
+
   prep_mock <- load_prepared_structures("multims2")
   expect_identical(class(prep_mock), "data.frame")
   expect_identical(tail(state$requested, 1L), "multims2_prepared")

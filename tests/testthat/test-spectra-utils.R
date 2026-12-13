@@ -590,4 +590,73 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
     ),
     "negative precursorCharge"
   )
+
+  # Mixed factor + character and nested lists in normalize_synonyms_list()
+  syn_mixed_df <- raw_df
+  syn_mixed_df$synonyms <- list(
+    factor(c("Caffeine", "Guaranine")),
+    "Theophylline"
+  )
+  expect_identical(
+    harmonize_spectra_df(syn_mixed_df, collapse_synonyms = TRUE)$synonyms,
+    c("Caffeine; Guaranine", "Theophylline")
+  )
+
+  syn_nested_df <- raw_df
+  syn_nested_df$synonyms <- list(list(NULL), "Theophylline")
+  expect_identical(
+    harmonize_spectra_df(syn_nested_df, collapse_synonyms = TRUE)$synonyms,
+    c(NA_character_, "Theophylline")
+  )
+
+  syn_nested_multi <- raw_df
+  syn_nested_multi$synonyms <- list(list(c("A", "B")), "C")
+  expect_identical(
+    harmonize_spectra_df(syn_nested_multi, collapse_synonyms = TRUE)$synonyms,
+    c("A; B", "C")
+  )
+
+  syn_nested_all_null <- raw_df
+  syn_nested_all_null$synonyms <- list(list(NULL), NULL)
+  expect_identical(
+    harmonize_spectra_df(
+      syn_nested_all_null,
+      collapse_synonyms = TRUE
+    )$synonyms,
+    c(NA_character_, NA_character_)
+  )
+
+  # Clean whitespace & missing-value normalization + InChIKey backfill paths
+  clean_df <- raw_df
+  clean_df$adduct <- c("[M+H]+", "[M+H]+")
+  clean_df$inchikey_connectivity_layer <- c("RYYVLZVUVIJVGH", "ZFXYFBGIUFBOJW")
+  expect_identical(
+    harmonize_spectra_df(clean_df)$inchikey_connectivity_layer,
+    c("RYYVLZVUVIJVGH", "ZFXYFBGIUFBOJW")
+  )
+  bad_ik_na_conn <- raw_df
+  bad_ik_na_conn$inchikey <- c("NOT_AN_INCHIKEY", NA_character_)
+  bad_ik_na_conn$inchikey_connectivity_layer <- c(NA_character_, NA_character_)
+  expect_identical(
+    harmonize_spectra_df(bad_ik_na_conn)$inchikey_connectivity_layer,
+    c(NA_character_, NA_character_)
+  )
+
+  # NaN, fractional, and integer-overflow precursorCharge values fail fast
+  for (bad_pos in list(NaN, 0.5, 1.5, 1e12)) {
+    bad_chg_df <- raw_df
+    bad_chg_df$precursorCharge <- c(bad_pos, 1)
+    expect_error(
+      harmonize_spectra_df(bad_chg_df, polarity = "pos"),
+      "positive charges"
+    )
+  }
+  for (bad_neg in list(NaN, -0.5, -1.5, -1e12)) {
+    bad_chg_df <- raw_df
+    bad_chg_df$precursorCharge <- c(bad_neg, -1)
+    expect_error(
+      harmonize_spectra_df(bad_chg_df, polarity = "neg"),
+      "negative charges"
+    )
+  }
 })

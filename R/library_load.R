@@ -88,6 +88,7 @@ load_spectral_library <- function(
   ds_name <- paste0(spec$dataset_prefix, "_", polarity)
   df <- load_dataset_object(ds_name)
 
+  peaks_validated <- isTRUE(harmonize)
   if (isTRUE(harmonize)) {
     df <- harmonize_spectra_df(
       df,
@@ -97,11 +98,16 @@ load_spectral_library <- function(
     )
   }
   if (isTRUE(validate)) {
-    validate_spectra_df(df, check_metadata = TRUE)
+    if (peaks_validated) {
+      validate_metadata_columns(df)
+    } else {
+      validate_spectra_df(df, check_metadata = TRUE)
+    }
+    peaks_validated <- TRUE
   }
 
   if (identical(as, "Spectra")) {
-    return(df_to_spectra(df, validate = !isTRUE(validate)))
+    return(df_to_spectra(df, validate = !peaks_validated))
   }
   df
 }

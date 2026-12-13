@@ -2,13 +2,17 @@ clean_character_metadata <- function(x) {
   if (length(x) == 0L || (anyNA(x) && all(is.na(x)))) {
     return(x)
   }
-  trimmed <- trimws(x)
-  is_missing <- !is.na(trimmed) &
-    (!nzchar(trimmed) | trimmed %in% c("NA", "N/A", "null", "NULL"))
-  if (any(is_missing)) {
-    trimmed[is_missing] <- NA_character_
+  out <- x
+  has_ws <- grepl("^[ \t\r\n]|[ \t\r\n]$", out, perl = TRUE)
+  if (any(has_ws)) {
+    out[has_ws] <- trimws(out[has_ws])
   }
-  trimmed
+  is_missing <- !is.na(out) &
+    (!nzchar(out) | out %in% c("NA", "N/A", "null", "NULL"))
+  if (any(is_missing)) {
+    out[is_missing] <- NA_character_
+  }
+  out
 }
 
 sync_precursor_mz <- function(cols) {
@@ -50,10 +54,14 @@ normalize_inchikey_columns <- function(cols) {
       is.character(out$inchikey_connectivity_layer)
   ) {
     conn <- toupper(out$inchikey_connectivity_layer)
-    need_conn <- is.na(conn) &
-      !is.na(ik) &
-      grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik, perl = TRUE)
-    conn[need_conn] <- substr(ik[need_conn], 1L, 14L)
+    cand <- which(is.na(conn) & !is.na(ik))
+    if (length(cand) > 0L) {
+      ok_ik <- grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik[cand], perl = TRUE)
+      fill_idx <- cand[ok_ik]
+      if (length(fill_idx) > 0L) {
+        conn[fill_idx] <- substr(ik[fill_idx], 1L, 14L)
+      }
+    }
     out$inchikey_connectivity_layer <- conn
   }
   out
@@ -68,9 +76,23 @@ normalize_synonyms_list <- function(x) {
   if (all(lens == 0L)) {
     return(rep.int(NA_character_, n))
   }
-  flat <- unlist(x, use.names = FALSE)
-  if (!is.character(flat)) {
-    flat <- as.character(unlist(lapply(x, as.character), use.names = FALSE))
+  is_plain_chr <- lens == 0L | vapply(x, is.character, logical(1))
+  if (all(is_plain_chr)) {
+    flat <- unlist(x, use.names = FALSE)
+  } else {
+    flatten_chr <- function(el) {
+      if (is.list(el)) {
+        unlist(lapply(el, flatten_chr), use.names = FALSE)
+      } else {
+        as.character(el)
+      }
+    }
+    x_chr <- lapply(x, flatten_chr)
+    lens <- lengths(x_chr)
+    if (all(lens == 0L)) {
+      return(rep.int(NA_character_, n))
+    }
+    flat <- unlist(x_chr, use.names = FALSE)
   }
   flat <- clean_character_metadata(flat)
   out <- rep.int(NA_character_, n)
@@ -115,17 +137,22 @@ normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
     stop("Column 'precursorCharge' must be numeric.", call. = FALSE)
   }
   chg_num <- as.numeric(chg_raw)
-  if (is_pos && any(!is.na(chg_num) & (!is.finite(chg_num) | chg_num <= 0))) {
+  bad_val <- is.nan(chg_num) |
+    (!is.na(chg_num) &
+      (!is.finite(chg_num) |
+        chg_num != trunc(chg_num) |
+        abs(chg_num) > .Machine$integer.max))
+  if (
+    any(bad_val) ||
+      any(!is.na(chg_num) & (if (is_pos) chg_num <= 0 else chg_num >= 0))
+  ) {
+    pol_label <- if (is_pos) "positive" else "negative"
     stop(
-      "Inconsistent 'precursorCharge' for positive polarity: expected ",
-      "positive charges.",
-      call. = FALSE
-    )
-  }
-  if (!is_pos && any(!is.na(chg_num) & (!is.finite(chg_num) | chg_num >= 0))) {
-    stop(
-      "Inconsistent 'precursorCharge' for negative polarity: expected ",
-      "negative charges.",
+      "Inconsistent 'precursorCharge' for ",
+      pol_label,
+      " polarity: expected ",
+      pol_label,
+      " charges (finite integers).",
       call. = FALSE
     )
   }
