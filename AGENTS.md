@@ -34,7 +34,7 @@ Operational reference for coding agents working in `SpectRalLibRaRies`
    - `TMP_LIB=$(mktemp -d) && R CMD INSTALL --no-multiarch -l "$TMP_LIB" . && R_LIBS="$TMP_LIB" Rscript --vanilla -e 'testthat::test_local(load_package = "installed", stop_on_failure = TRUE)' && rm -rf "$TMP_LIB"`
    - Optional full 14-dataset corpus test (streaming): set
      `SPECTRAL_LIBRARIES_FULL_TESTS=true`.
-5. Measure coverage (`>= 95%` target) on a staged lightweight copy (`multims2`
+5. Measure coverage (`100%` target) on a staged lightweight copy (`multims2`
    only, excluding `test-datasets.R`):
    - Copy `DESCRIPTION`, `NAMESPACE`, `R/`, `man/`, `inst/`, `tests/` (without
      `tests/testthat/test-datasets.R`) + `data/multims2_{neg,pos,prepared}.rda`
@@ -76,6 +76,12 @@ Operational reference for coding agents working in `SpectRalLibRaRies`
   (`LC_ALL=C sort -u -o <file> <file>`).
 - Never commit `.tar.gz`, `.Rcheck/`, or scratch audit outputs. Do not push
   unless explicitly asked.
+- Keep `normalize_synonyms_list()` fast-path restricted to plain character
+  elements (`is.character`) and recursively flatten nested/factor entries in the
+  fallback path so factor codes and nested `NULL`s never shift rows.
+- In `export_library_rda()`, validate `prepared_df` (`req_sop`) before creating
+  `out_dir` or writing `pos.rda`/`neg.rda`; in `download_library_sources()`,
+  verify `archive_type == "none"` downloads exist and are non-empty.
 - Before finishing: `air`, `jarl`, `tombi`, `panache`, `lintr`, `spelling`,
-  `testthat` (`load_package = "installed"`), `covr` (`>= 95%`), and `rcmdcheck`
+  `testthat` (`load_package = "installed"`), `covr` (`100%`), and `rcmdcheck`
   (`0 errors | 0 warnings | 0 notes`) all pass from a clean tree.
