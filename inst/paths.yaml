@@ -46,6 +46,8 @@ urls:
       M_neg: "NormanSusDatS0_2024_CFM-ID_M-.msp"
       H_neg: "NormanSusDatS0_2024_CFM-ID_M-H-.msp"
   wikidata_isdb:
+    # Concept DOI: the record behind the shipped isdbwikidata_*.rda is not
+    # recorded (see inst/extdata/provenance.csv).
     doi: 10.5281/zenodo.5607185
     patterns:
       pos: isdb_wikidata_pos_energySum.mgf

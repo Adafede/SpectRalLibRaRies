@@ -1,0 +1,8 @@
+dataset_prefix,upstream_source,upstream_version,interim_prefix,verified_against,note
+enveda180,https://doi.org/10.5281/zenodo.21346580,10.5281/zenodo.21346580,enveda180,prepared_table,"Interim files carry no version in their name; shipped enveda180_prepared matches the committed interim table."
+gnps,https://doi.org/10.5281/zenodo.11566051,10.5281/zenodo.11566051,gnps_11566051,prepared_table,"Shipped gnps_prepared matches the committed interim table."
+massbank,https://github.com/MassBank/MassBank-data/releases/download,2025.10,massbank_202510,prepared_table,"Shipped massbank_prepared matches massbank_202510 and differs from the earlier 2024.11 and 2025.05 interim builds, which were removed."
+merlin,https://doi.org/10.5281/zenodo.16984129,10.5281/zenodo.16984129,merlin_16984129,prepared_table,"Shipped merlin_prepared matches merlin_16984129 and differs from the earlier 13911806 interim build, which was removed."
+multims2,https://doi.org/10.5281/zenodo.17417089,10.5281/zenodo.17417089,multims2_17417089,prepared_table,"Shipped multims2_prepared matches the committed interim table."
+isdbnormansusdat,https://doi.org/10.5281/zenodo.14854025,10.5281/zenodo.14854025,isdbnormansusdat_14854025,prepared_table,"Shipped isdbnormansusdat_prepared matches the committed interim table."
+isdbwikidata,https://doi.org/10.5281/zenodo.5607185,,,,"Concept DOI (resolves to the latest record); the record used for the shipped data is not recorded and no interim files are committed."

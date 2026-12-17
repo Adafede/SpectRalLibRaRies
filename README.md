@@ -65,6 +65,8 @@ Core helper functions:
   invariants and normalize metadata fields
 - `library_registry()` / `read_library_paths()`: inspect supported libraries and
   upstream source configuration (`inst/paths.yaml`)
+- `library_provenance()`: upstream version and interim build behind each shipped
+  dataset (`inst/extdata/provenance.csv`)
 - `prepare_spectral_library()` / `export_library_rda()`: download, prepare via
   `tima`, and export `.rda` datasets
 
