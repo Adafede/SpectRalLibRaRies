@@ -812,7 +812,11 @@ test_that("library_provenance falls back to the source tree and custom files", {
   on.exit(unlink(src_dir, recursive = TRUE), add = TRUE)
   writeLines(
     c(
-      "dataset_prefix,upstream_source,upstream_version,interim_prefix,verified_against,note",
+      paste(
+        "dataset_prefix,upstream_source,upstream_version",
+        "interim_prefix,verified_against,note",
+        sep = ","
+      ),
       "demo,zenodo:999,v1,,,"
     ),
     file.path(src_dir, "inst", "extdata", "provenance.csv")
