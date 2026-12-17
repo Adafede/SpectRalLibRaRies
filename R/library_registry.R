@@ -264,3 +264,55 @@ get_library_spec <- function(library) {
   }
   reg[idx, , drop = FALSE]
 }
+
+#' Spectral library provenance
+#'
+#' Returns the provenance table recording, for each shipped dataset prefix,
+#' the upstream source and version and the versioned interim build under
+#' `data/interim/libraries/` that `export_library_rda()` reads to rebuild the
+#' shipped `.rda` files.
+#'
+#' Columns: `dataset_prefix`, `upstream_source`, `upstream_version`,
+#' `interim_prefix` (pass it to [export_library_rda()]; `NA` when no interim
+#' build is committed), `verified_against` (`"prepared_table"` when the
+#' shipped `<prefix>_prepared` table was checked to match the interim structure
+#' table; `NA` when not checked), and `note`.
+#'
+#' @param provenance_file Optional character path to a provenance CSV.
+#'   Defaults to the installed `extdata/provenance.csv` in `SpectRalLibRaRies`
+#'   (or `inst/extdata/provenance.csv` when run from source).
+#'
+#' @return A base `data.frame` with one row per dataset prefix.
+#'
+#' @seealso [library_registry()], [export_library_rda()]
+#'
+#' @examples
+#' prov <- library_provenance()
+#' prov[, c("dataset_prefix", "upstream_version", "interim_prefix")]
+#'
+#' @export
+library_provenance <- function(provenance_file = NULL) {
+  target_file <- provenance_file
+  if (is.null(target_file)) {
+    installed_path <- system.file(
+      "extdata",
+      "provenance.csv",
+      package = "SpectRalLibRaRies"
+    )
+    target_file <- if (nzchar(installed_path)) {
+      installed_path
+    } else {
+      file.path("inst", "extdata", "provenance.csv")
+    }
+  }
+  validate_single_string(target_file, "provenance_file")
+  if (!file.exists(target_file)) {
+    stop("provenance_file does not exist: ", target_file, call. = FALSE)
+  }
+  utils::read.csv(
+    target_file,
+    colClasses = "character",
+    na.strings = "",
+    stringsAsFactors = FALSE
+  )
+}
