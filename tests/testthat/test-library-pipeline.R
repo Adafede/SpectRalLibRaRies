@@ -736,3 +736,72 @@ test_that("inst/scripts entry points parse cleanly and match registry", {
     expect_true(as.character(call_expr[[2L]]) %in% valid_ids)
   }
 })
+
+test_that("library_provenance covers every registry prefix", {
+  prov <- library_provenance()
+  reg <- library_registry()
+  expect_identical(class(prov), "data.frame")
+  expect_identical(
+    names(prov),
+    c(
+      "dataset_prefix",
+      "upstream_source",
+      "upstream_version",
+      "interim_prefix",
+      "verified_against",
+      "note"
+    )
+  )
+  expect_identical(anyDuplicated(prov$dataset_prefix), 0L)
+  expect_setequal(prov$dataset_prefix, reg$dataset_prefix)
+  expect_true(all(nzchar(prov$upstream_source)))
+  expect_true(all(
+    is.na(prov$verified_against) | prov$verified_against == "prepared_table"
+  ))
+  expect_true(all(is.na(prov$verified_against) | !is.na(prov$interim_prefix)))
+
+  expect_error(
+    library_provenance("/nonexistent/provenance.csv"),
+    "does not exist"
+  )
+})
+
+test_that("library_provenance interim prefixes point at committed files", {
+  interim_dir <- testthat::test_path("..", "..", "data", "interim", "libraries")
+  skip_if_not(dir.exists(interim_dir), "interim data not available")
+  prov <- library_provenance()
+  prefixes <- prov$interim_prefix[!is.na(prov$interim_prefix)]
+  expect_gt(length(prefixes), 0L)
+  for (pre in prefixes) {
+    files <- c(
+      file.path(interim_dir, "spectra", "exp", paste0(pre, "_pos.rds")),
+      file.path(interim_dir, "spectra", "exp", paste0(pre, "_neg.rds")),
+      file.path(interim_dir, "sop", paste0(pre, "_prepared.tsv.gz"))
+    )
+    expect_true(all(file.exists(files)), info = pre)
+  }
+})
+
+test_that("data-raw scripts export from the recorded interim prefixes", {
+  data_raw <- testthat::test_path("..", "..", "data-raw")
+  skip_if_not(dir.exists(data_raw), "data-raw not available")
+  prov <- library_provenance()
+  reg <- library_registry()
+  scripts <- list.files(data_raw, pattern = "\\.R$", full.names = TRUE)
+  code <- vapply(
+    scripts,
+    function(f) paste(readLines(f, warn = FALSE), collapse = "\n"),
+    character(1)
+  )
+  for (i in which(!is.na(prov$interim_prefix))) {
+    id <- reg$id[match(prov$dataset_prefix[[i]], reg$dataset_prefix)]
+    pattern <- paste0(
+      "export_library_rda\\(\\s*\"",
+      id,
+      "\",\\s*interim_prefix = \"",
+      prov$interim_prefix[[i]],
+      "\""
+    )
+    expect_true(any(grepl(pattern, code, perl = TRUE)), info = id)
+  }
+})
