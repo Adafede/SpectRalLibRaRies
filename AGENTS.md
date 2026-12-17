@@ -51,8 +51,10 @@ Operational reference for coding agents working in `SpectRalLibRaRies`
   `validate_polarity_charge()`, and `validate_spectra_df()`.
 - `R/spectra_convert.R`: `spectra_to_df()` and `df_to_spectra()`.
 - `R/harmonize.R`: `harmonize_spectra_df()` and metadata/synonym normalizers.
-- `R/library_registry.R`: `library_registry()`, `read_library_paths()`, and
-  `get_library_spec()`.
+- `R/library_registry.R`: `library_registry()`, `read_library_paths()`,
+  `get_library_spec()`, and `library_provenance()` (reads
+  `inst/extdata/provenance.csv`; keep it in sync with `data-raw/` interim
+  prefixes).
 - `R/library_io.R`: `configure_library_logger()`, `decompress_gzip_file()`,
   `extract_zip_member()`, `read_prepared_tsv()`, and `save_named_object_rda()`.
 - `R/pipeline.R`: `prepare_spectral_library()`, `export_library_rda()`, and

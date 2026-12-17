@@ -1,5 +1,11 @@
 # SpectRalLibRaRies 0.0.0.9001
 
+- Added `library_provenance()` and `inst/extdata/provenance.csv`, recording the
+  upstream version and interim build behind each shipped dataset. `data-raw/`
+  scripts now rebuild the shipped `.rda` files from those versioned interim
+  builds, and superseded MassBank (2024.11, 2025.05) and Merlin (13911806)
+  interim builds were removed. The upstream record behind ISDB-Wikidata is not
+  recorded.
 - Added user-facing dataset loaders `load_spectral_library()` (including
   `collapse_synonyms` forwarding) and `load_prepared_structures()`.
 - Added `data/datalist` to avoid scanning all 21 `.rda` archives during package
