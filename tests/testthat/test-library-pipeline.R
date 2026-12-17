@@ -805,3 +805,34 @@ test_that("data-raw scripts export from the recorded interim prefixes", {
     expect_true(any(grepl(pattern, code, perl = TRUE)), info = id)
   }
 })
+
+test_that("library_provenance falls back to the source tree and custom files", {
+  src_dir <- tempfile("provenance_fallback_")
+  dir.create(file.path(src_dir, "inst", "extdata"), recursive = TRUE)
+  on.exit(unlink(src_dir, recursive = TRUE), add = TRUE)
+  writeLines(
+    c(
+      "dataset_prefix,upstream_source,upstream_version,interim_prefix,verified_against,note",
+      "demo,zenodo:999,v1,,,"
+    ),
+    file.path(src_dir, "inst", "extdata", "provenance.csv")
+  )
+
+  custom <- library_provenance(
+    file.path(src_dir, "inst", "extdata", "provenance.csv")
+  )
+  expect_identical(custom$dataset_prefix, "demo")
+  expect_true(is.na(custom$interim_prefix))
+
+  expect_error(library_provenance(c("a", "b")), "provenance_file")
+
+  old_wd <- getwd()
+  on.exit(setwd(old_wd), add = TRUE)
+  setwd(src_dir)
+  testthat::local_mocked_bindings(
+    system.file = function(...) "",
+    .package = "base"
+  )
+  fallback <- library_provenance()
+  expect_identical(fallback$upstream_version, "v1")
+})
