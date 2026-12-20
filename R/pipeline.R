@@ -3,8 +3,8 @@ null_if_na <- function(x) {
 }
 
 download_library_sources <- function(spec, url_cfg, source_dir) {
-  patterns <- unname(unlist(url_cfg$patterns, use.names = FALSE))
-  if (length(patterns) == 0L) {
+  raw_patterns <- unlist(url_cfg$patterns, use.names = FALSE)
+  if (length(raw_patterns) == 0L) {
     stop(
       "No file patterns configured for library '",
       spec$id,
@@ -12,69 +12,110 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
       call. = FALSE
     )
   }
-  local_files <- file.path(source_dir, basename(patterns))
+  if (
+    !is.character(raw_patterns) ||
+      anyNA(raw_patterns) ||
+      !all(nzchar(trimws(raw_patterns)))
+  ) {
+    stop(
+      "Invalid file patterns configured for library '",
+      spec$id,
+      "'.",
+      call. = FALSE
+    )
+  }
+  patterns <- trimws(unname(raw_patterns))
+  base_names <- basename(patterns)
+  if (anyDuplicated(base_names) > 0L) {
+    stop(
+      "Duplicate destination filename(s) in patterns for library '",
+      spec$id,
+      "'.",
+      call. = FALSE
+    )
+  }
+  local_files <- file.path(source_dir, base_names)
 
   is_cfg_str <- function(v) {
     is.character(v) && length(v) == 1L && !is.na(v) && nzchar(trimws(v))
   }
-  if (identical(spec$download_mode, "zenodo")) {
-    if (!is_cfg_str(url_cfg$doi)) {
-      stop("Missing Zenodo DOI for library '", spec$id, "'.", call. = FALSE)
-    }
-    Map(
-      f = function(pat, dest) {
+  switch(
+    spec$download_mode,
+    zenodo = {
+      if (!is_cfg_str(url_cfg$doi)) {
+        stop("Missing Zenodo DOI for library '", spec$id, "'.", call. = FALSE)
+      }
+      doi <- trimws(url_cfg$doi)
+      for (i in seq_along(patterns)) {
         tima::get_last_version_from_zenodo(
-          doi = url_cfg$doi,
-          pattern = pat,
-          path = dest
+          doi = doi,
+          pattern = patterns[[i]],
+          path = local_files[[i]]
         )
-      },
-      patterns,
-      local_files
+      }
+    },
+    url = {
+      if (!is_cfg_str(url_cfg$url) || !is_cfg_str(url_cfg$version)) {
+        stop(
+          "Missing URL or version configuration for library '",
+          spec$id,
+          "'.",
+          call. = FALSE
+        )
+      }
+      trim_slashes <- function(s) gsub("^/+|/+$", "", trimws(s))
+      base_url <- sub("/+$", "", trimws(url_cfg$url))
+      ver <- trim_slashes(url_cfg$version)
+      for (i in seq_along(patterns)) {
+        remote <- paste(base_url, ver, trim_slashes(patterns[[i]]), sep = "/")
+        tima::get_file(url = remote, export = local_files[[i]])
+      }
+    },
+    stop(
+      "Unsupported download_mode '",
+      spec$download_mode,
+      "' for library '",
+      spec$id,
+      "'.",
+      call. = FALSE
     )
-  } else {
-    if (!is_cfg_str(url_cfg$url) || !is_cfg_str(url_cfg$version)) {
-      stop(
-        "Missing URL or version configuration for library '",
-        spec$id,
-        "'.",
-        call. = FALSE
-      )
-    }
-    remote_urls <- paste(url_cfg$url, url_cfg$version, patterns, sep = "/")
-    Map(
-      f = function(remote, dest) {
-        tima::get_file(url = remote, export = dest)
-      },
-      remote_urls,
-      local_files
-    )
-  }
+  )
 
-  if (identical(spec$archive_type, "gzip")) {
-    return(unname(vapply(local_files, decompress_gzip_file, character(1))))
-  }
-  if (identical(spec$archive_type, "zip")) {
-    return(unname(vapply(
+  switch(
+    spec$archive_type,
+    gzip = unname(vapply(local_files, decompress_gzip_file, character(1))),
+    zip = unname(vapply(
       local_files,
       extract_zip_member,
       character(1),
       member_pattern = spec$zip_member_pattern,
       exdir = source_dir
-    )))
-  }
-  dl_sizes <- file.info(local_files)$size
-  missing_dl <- !file.exists(local_files) | is.na(dl_sizes) | dl_sizes <= 0
-  if (any(missing_dl)) {
+    )),
+    none = {
+      dl_sizes <- file.info(local_files)$size
+      missing_dl <- !file.exists(local_files) |
+        is.na(dl_sizes) |
+        dl_sizes <= 0
+      if (any(missing_dl)) {
+        stop(
+          "Downloaded file(s) missing or empty for '",
+          spec$id,
+          "': ",
+          paste(local_files[missing_dl], collapse = ", "),
+          call. = FALSE
+        )
+      }
+      local_files
+    },
     stop(
-      "Downloaded file(s) missing or empty for '",
+      "Unsupported archive_type '",
+      spec$archive_type,
+      "' for library '",
       spec$id,
-      "': ",
-      paste(local_files[missing_dl], collapse = ", "),
+      "'.",
       call. = FALSE
     )
-  }
-  local_files
+  )
 }
 
 #' Download and prepare a spectral library via tima
@@ -109,12 +150,8 @@ prepare_spectral_library <- function(
   spec <- get_library_spec(library)
   validate_single_string(source_dir, "source_dir")
   if (!is.null(log_file)) {
-    old_appender <- configure_library_logger(log_file)
-    if (is.function(old_appender)) {
-      on.exit(logger::log_appender(old_appender), add = TRUE)
-    }
+    validate_single_string(log_file, "log_file")
   }
-
   cfg <- read_library_paths(paths_file)
   url_cfg <- cfg$urls[[spec$yaml_key]]
   if (is.null(url_cfg)) {
@@ -124,6 +161,13 @@ prepare_spectral_library <- function(
       "' in paths configuration.",
       call. = FALSE
     )
+  }
+
+  if (!is.null(log_file)) {
+    old_appender <- configure_library_logger(log_file)
+    if (is.function(old_appender)) {
+      on.exit(logger::log_appender(old_appender), add = TRUE)
+    }
   }
 
   if (!dir.exists(source_dir)) {
@@ -273,6 +317,27 @@ export_library_rda <- function(
     )
   }
 
+  if (nrow(prepared_df) == 0L) {
+    stop(
+      "Prepared SOP table for '",
+      spec$id,
+      "' must contain at least one row.",
+      call. = FALSE
+    )
+  }
+  if (
+    !is.character(prepared_df$structure_smiles) ||
+      anyNA(prepared_df$structure_smiles) ||
+      !all(nzchar(trimws(prepared_df$structure_smiles)))
+  ) {
+    stop(
+      "Column 'structure_smiles' in prepared SOP table for '",
+      spec$id,
+      "' must contain non-empty character values.",
+      call. = FALSE
+    )
+  }
+
   if (!dir.exists(out_dir)) {
     dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -283,36 +348,75 @@ export_library_rda <- function(
     prepared = file.path(out_dir, paste0(spec$dataset_prefix, "_prepared.rda"))
   )
 
+  staged <- character()
+  backups <- character()
+  created <- character()
+  committed <- FALSE
+  on.exit(
+    {
+      if (!committed) {
+        unlink(staged[file.exists(staged)])
+        unlink(created[file.exists(created)])
+        for (target in names(backups)) {
+          if (file.exists(backups[[target]])) {
+            file.rename(backups[[target]], target)
+          }
+        }
+      }
+      unlink(backups[file.exists(backups)])
+    },
+    add = TRUE
+  )
+
   for (pol in c("pos", "neg")) {
     sp <- readRDS(in_files[[pol]])
     df <- spectra_to_df(sp)
     rm(sp)
-    if (isTRUE(harmonize)) {
-      df <- harmonize_spectra_df(df, polarity = pol, library = spec$nam_lib)
-    }
-    if (isTRUE(validate)) {
-      if (isTRUE(harmonize)) {
-        validate_metadata_columns(df)
-      } else {
-        validate_spectra_df(df, check_metadata = TRUE)
-      }
-    }
-    obj_name <- paste0(spec$dataset_prefix, "_", pol)
+    df <- process_spectra_df(
+      df = df,
+      polarity = pol,
+      library_name = spec$nam_lib,
+      harmonize = harmonize,
+      validate = validate
+    )$df
+    tmp_out <- tempfile(pattern = paste0(".tmp_", pol, "_"), tmpdir = out_dir)
+    staged <- c(staged, tmp_out)
     save_named_object_rda(
       obj = df,
-      obj_name = obj_name,
-      out_file = out_files[[pol]],
+      obj_name = paste0(spec$dataset_prefix, "_", pol),
+      out_file = tmp_out,
       compress = compress
     )
     rm(df)
   }
 
+  tmp_prep <- tempfile(pattern = ".tmp_prepared_", tmpdir = out_dir)
+  staged <- c(staged, tmp_prep)
   save_named_object_rda(
     obj = prepared_df,
     obj_name = paste0(spec$dataset_prefix, "_prepared"),
-    out_file = out_files[["prepared"]],
+    out_file = tmp_prep,
     compress = compress
   )
+
+  names(staged) <- c("pos", "neg", "prepared")
+  for (nm in c("pos", "neg", "prepared")) {
+    target <- out_files[[nm]]
+    if (file.exists(target)) {
+      bak <- tempfile(pattern = paste0(".bak_", nm, "_"), tmpdir = out_dir)
+      if (!isTRUE(file.rename(target, bak))) {
+        stop("Failed to back up existing file: ", target, call. = FALSE)
+      }
+      backups[[target]] <- bak
+    }
+    if (!isTRUE(file.rename(staged[[nm]], target))) {
+      stop("Failed to move output file into place: ", target, call. = FALSE)
+    }
+    if (!target %in% names(backups)) {
+      created <- c(created, target)
+    }
+  }
+  committed <- TRUE
 
   invisible(out_files)
 }

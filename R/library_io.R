@@ -35,10 +35,42 @@ decompress_gzip_file <- function(
     stop("Destination file already exists: ", dest, call. = FALSE)
   }
 
+  raw_con <- file(src, open = "rb")
+  magic <- tryCatch(
+    readBin(raw_con, what = "raw", n = 2L),
+    finally = close(raw_con)
+  )
+  if (!identical(magic, as.raw(c(0x1f, 0x8b)))) {
+    stop("Source file is not a valid gzip archive: ", src, call. = FALSE)
+  }
+
+  dest_dir <- dirname(dest)
+  if (!dir.exists(dest_dir)) {
+    dir.create(dest_dir, recursive = TRUE, showWarnings = FALSE)
+  }
+  tmp_dest <- tempfile(pattern = ".tmp_gz_", tmpdir = dest_dir)
+  renamed <- FALSE
+  in_open <- FALSE
+  out_open <- FALSE
+  on.exit(
+    {
+      if (out_open) {
+        close(out_con)
+      }
+      if (in_open) {
+        close(in_con)
+      }
+      if (!renamed && file.exists(tmp_dest)) {
+        unlink(tmp_dest)
+      }
+    },
+    add = TRUE
+  )
+
   in_con <- gzfile(src, open = "rb")
-  on.exit(close(in_con), add = TRUE)
-  out_con <- file(dest, open = "wb")
-  on.exit(close(out_con), add = TRUE)
+  in_open <- TRUE
+  out_con <- file(tmp_dest, open = "wb")
+  out_open <- TRUE
 
   repeat {
     chunk <- readBin(in_con, what = "raw", n = 65536L)
@@ -49,11 +81,17 @@ decompress_gzip_file <- function(
   }
 
   close(out_con)
-  on.exit(close(in_con), add = FALSE)
+  out_open <- FALSE
+  close(in_con)
+  in_open <- FALSE
 
-  if (!file.exists(dest) || file.info(dest)$size <= 0) {
+  if (!file.exists(tmp_dest) || file.info(tmp_dest)$size <= 0) {
     stop("Decompressed output file is empty: ", dest, call. = FALSE)
   }
+  if (!isTRUE(file.rename(tmp_dest, dest))) {
+    stop("Failed to move decompressed file into place: ", dest, call. = FALSE)
+  }
+  renamed <- TRUE
   dest
 }
 
@@ -92,6 +130,20 @@ extract_zip_member <- function(
     )
   }
 
+  if (
+    grepl("(^|[\\\\/])\\.\\.([\\\\/]|$)", matches, perl = TRUE) ||
+      grepl("^([\\\\/]|[A-Za-z]:)", matches, perl = TRUE) ||
+      grepl("[\\\\/]$", matches, perl = TRUE)
+  ) {
+    stop(
+      "Unsafe archive entry path '",
+      matches,
+      "' in ",
+      zip_path,
+      call. = FALSE
+    )
+  }
+
   if (!dir.exists(exdir)) {
     dir.create(exdir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -100,6 +152,7 @@ extract_zip_member <- function(
     stop("Failed to extract '", matches, "' from ", zip_path, call. = FALSE)
   }
   if (file.info(extracted)$size <= 0) {
+    unlink(extracted)
     stop("Extracted file is empty: ", extracted, call. = FALSE)
   }
   extracted
@@ -116,6 +169,7 @@ read_prepared_tsv <- function(path) {
     con,
     sep = "\t",
     header = TRUE,
+    colClasses = "character",
     stringsAsFactors = FALSE,
     check.names = FALSE,
     quote = "",
@@ -125,13 +179,25 @@ read_prepared_tsv <- function(path) {
 }
 
 save_named_object_rda <- function(obj, obj_name, out_file, compress) {
+  tmp_file <- tempfile(pattern = ".tmp_rda_", tmpdir = dirname(out_file))
+  renamed <- FALSE
+  on.exit(
+    if (!renamed && file.exists(tmp_file)) {
+      unlink(tmp_file)
+    },
+    add = TRUE
+  )
   save_env <- new.env(parent = emptyenv())
   save_env[[obj_name]] <- obj
   save(
     list = obj_name,
-    file = out_file,
+    file = tmp_file,
     envir = save_env,
     compress = compress
   )
+  if (!isTRUE(file.rename(tmp_file, out_file))) {
+    stop("Failed to write output file: ", out_file, call. = FALSE)
+  }
+  renamed <- TRUE
   invisible(out_file)
 }

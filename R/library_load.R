@@ -1,3 +1,32 @@
+process_spectra_df <- function(
+  df,
+  polarity,
+  library_name,
+  harmonize,
+  validate,
+  collapse_synonyms = FALSE
+) {
+  peaks_validated <- isTRUE(harmonize)
+  if (isTRUE(harmonize)) {
+    df <- harmonize_spectra_df(
+      df,
+      polarity = polarity,
+      library = library_name,
+      collapse_synonyms = collapse_synonyms
+    )
+  }
+  if (isTRUE(validate)) {
+    if (peaks_validated) {
+      validate_metadata_columns(df)
+    } else {
+      validate_spectra_df(df, check_metadata = TRUE)
+      validate_expected_polarity(df, polarity)
+    }
+    peaks_validated <- TRUE
+  }
+  list(df = df, peaks_validated = peaks_validated)
+}
+
 load_dataset_object <- function(ds_name) {
   env <- new.env(parent = emptyenv())
   suppressWarnings(utils::data(
@@ -88,23 +117,16 @@ load_spectral_library <- function(
   ds_name <- paste0(spec$dataset_prefix, "_", polarity)
   df <- load_dataset_object(ds_name)
 
-  peaks_validated <- isTRUE(harmonize)
-  if (isTRUE(harmonize)) {
-    df <- harmonize_spectra_df(
-      df,
-      polarity = polarity,
-      library = spec$nam_lib,
-      collapse_synonyms = collapse_synonyms
-    )
-  }
-  if (isTRUE(validate)) {
-    if (peaks_validated) {
-      validate_metadata_columns(df)
-    } else {
-      validate_spectra_df(df, check_metadata = TRUE)
-    }
-    peaks_validated <- TRUE
-  }
+  processed <- process_spectra_df(
+    df = df,
+    polarity = polarity,
+    library_name = spec$nam_lib,
+    harmonize = harmonize,
+    validate = validate,
+    collapse_synonyms = collapse_synonyms
+  )
+  df <- processed$df
+  peaks_validated <- processed$peaks_validated
 
   if (identical(as, "Spectra")) {
     return(df_to_spectra(df, validate = !peaks_validated))

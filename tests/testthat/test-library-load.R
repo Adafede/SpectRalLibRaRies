@@ -117,6 +117,53 @@ test_that("load_spectral_library mocks datasets and collapse_synonyms", {
   prep_mock <- load_prepared_structures("multims2")
   expect_identical(class(prep_mock), "data.frame")
   expect_identical(tail(state$requested, 1L), "multims2_prepared")
+
+  testthat::with_mocked_bindings(
+    load_dataset_object = function(ds_name) {
+      bad_pol <- make_mock_df()
+      bad_pol$inchikey <- c(
+        "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
+        "ZFXYFBGIUFBOJW-UHFFFAOYSA-N"
+      )
+      bad_pol$polarity <- c(1L, 1L)
+      bad_pol$precursorCharge <- c(1L, 1L)
+      bad_pol
+    },
+    .package = "SpectRalLibRaRies",
+    {
+      expect_error(
+        load_spectral_library(
+          "multims2",
+          polarity = "neg",
+          harmonize = FALSE,
+          validate = TRUE
+        ),
+        "Inconsistent 'polarity'"
+      )
+    }
+  )
+
+  testthat::with_mocked_bindings(
+    load_dataset_object = function(ds_name) {
+      unk_pol <- make_mock_df()
+      unk_pol$inchikey <- c(
+        "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
+        "ZFXYFBGIUFBOJW-UHFFFAOYSA-N"
+      )
+      unk_pol$polarity <- c(-1L, NA_integer_)
+      unk_pol
+    },
+    .package = "SpectRalLibRaRies",
+    {
+      ok_unk <- load_spectral_library(
+        "multims2",
+        polarity = "neg",
+        harmonize = FALSE,
+        validate = TRUE
+      )
+      expect_identical(nrow(ok_unk), 2L)
+    }
+  )
 })
 
 test_that("load_spectral_library returns data.frame or Spectra cleanly", {
