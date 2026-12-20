@@ -909,4 +909,18 @@ test_that("harmonize_spectra_df normalizes NULL-polarity metadata", {
     harmonize_spectra_df(df_mismatch, polarity = NULL),
     "Inconsistent 'precursorCharge'"
   )
+
+  # Whitespace/literal "NA" polarity strings work consistently for non-NULL
+  # polarity as well as NULL polarity
+  df_ws_pol <- make_n(2L)
+  df_ws_pol$polarity <- c(" pos ", "NA")
+  df_ws_pol$precursorCharge <- c(NA, NA)
+  harm_ws_pos <- harmonize_spectra_df(df_ws_pol, polarity = "pos")
+  expect_identical(harm_ws_pos$polarity, c(1L, 1L))
+  expect_identical(harm_ws_pos$precursorCharge, c(1L, 1L))
+
+  # All-NA logical precursorCharge is accepted when polarity = NULL
+  harm_ws_null <- harmonize_spectra_df(df_ws_pol, polarity = NULL)
+  expect_identical(harm_ws_null$polarity, c(1L, NA_integer_))
+  expect_identical(harm_ws_null$precursorCharge, c(NA_integer_, NA_integer_))
 })

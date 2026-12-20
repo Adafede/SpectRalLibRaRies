@@ -55,43 +55,31 @@ jobs:
           set -euo pipefail
           TMP_LITE=$(mktemp -d)
           trap 'rm -rf "$TMP_LITE"' EXIT
-          mkdir -p "$TMP_LITE/pkg" "$TMP_LITE/lib"
-          cp DESCRIPTION NAMESPACE LICENSE.md "$TMP_LITE/pkg/"
-          cp -R R man inst tests "$TMP_LITE/pkg/"
+          mkdir -p "$TMP_LITE/pkg"
+          for item in DESCRIPTION NAMESPACE LICENSE.md .Rbuildignore renovate.json CITATION.cff README.md NEWS.md CONTRIBUTING.md R man inst tests; do
+            if [ -e "$item" ]; then
+              cp -R "$item" "$TMP_LITE/pkg/"
+            fi
+          done
           # Omit dataset-dependent tests and dataset Rd pages because Git LFS
           # blobs are skipped in lightweight PR checks; full LFS checks run via
           # workflow_dispatch (with_lfs=true) or locally.
           rm -f \
             "$TMP_LITE/pkg/tests/testthat/test-datasets.R" \
             "$TMP_LITE/pkg/man/"*_{pos,neg,prepared}.Rd
-          R CMD INSTALL --no-data --no-multiarch -l "$TMP_LITE/lib" "$TMP_LITE/pkg"
-          R_LIBS="$TMP_LITE/lib" Rscript --vanilla -e '
-            library(SpectRalLibRaRies)
-            testthat::test_file(
-              "'"$TMP_LITE/pkg"'/tests/testthat/test-spectra-utils.R",
-              stop_on_failure = TRUE
-            )
-            testthat::test_file(
-              "'"$TMP_LITE/pkg"'/tests/testthat/test-library-pipeline.R",
-              stop_on_failure = TRUE
-            )
-            testthat::test_file(
-              "'"$TMP_LITE/pkg"'/tests/testthat/test-library-load.R",
-              stop_on_failure = TRUE
-            )
-          '
           Rscript --vanilla -e '
             rcmdcheck::rcmdcheck(
               "'"$TMP_LITE/pkg"'",
               args = c("--no-manual", "--no-examples"),
               build_args = "--no-manual",
-              error_on = "warning"
+              error_on = "note"
             )
             cov <- covr::package_coverage("'"$TMP_LITE/pkg"'", quiet = FALSE)
             print(cov)
             pct <- covr::percent_coverage(cov)
             cat(sprintf("Lightweight line coverage: %.2f%%\n", pct))
             if (pct < 100) {
+              print(covr::zero_coverage(cov))
               stop(sprintf(
                 "Lightweight line coverage (%.2f%%) is below the 100%% floor.",
                 pct
@@ -134,5 +122,5 @@ jobs:
           rcmdcheck::rcmdcheck(
             args = "--no-manual",
             build_args = c("--no-manual", "--no-resave-data"),
-            error_on = "warning"
+            error_on = "note"
           )

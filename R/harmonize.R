@@ -201,9 +201,6 @@ normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
 }
 
 normalize_polarity_column <- function(pol) {
-  if (is.character(pol)) {
-    pol <- clean_character_metadata(pol)
-  }
   validate_polarity_column(pol)
   if (is.character(pol)) {
     pol_l <- tolower(pol)
@@ -223,6 +220,9 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
       out$polarity <- normalize_polarity_column(out$polarity)
     }
     if ("precursorCharge" %in% names(out)) {
+      if (is.logical(out$precursorCharge) && all(is.na(out$precursorCharge))) {
+        out$precursorCharge <- rep.int(NA_integer_, n_rows)
+      }
       validate_charge_column(out$precursorCharge)
       if (!is.integer(out$precursorCharge)) {
         out$precursorCharge <- as.integer(out$precursorCharge)
@@ -314,6 +314,7 @@ harmonize_spectra_df <- function(
       "inchikey_no_stereo",
       "molecular_formula",
       "name",
+      "polarity",
       "smiles",
       "smiles_no_stereo",
       "spectrum_id",

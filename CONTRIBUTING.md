@@ -106,8 +106,13 @@ Never edit `man/*.Rd`, `NAMESPACE`, or `README.md` by hand; regenerate them from
 source (`README.qmd` -> `quarto render README.qmd --to gfm`).
 
 When updating or adding datasets under `data/`, keep `data/datalist` sorted and
-synchronized (`tools::add_datalist(".", force = TRUE)`), and run `R CMD check`
-without recompressing the 2.8 GB LFS `.rda` blobs:
+synchronized without decompressing the 2.8 GB LFS `.rda` blobs:
+
+```bash
+Rscript --vanilla -e 'writeLines(sort(sub("\\.rda$", "", list.files("data", pattern = "\\.rda$"))), "data/datalist")'
+```
+
+Then run `R CMD check` without recompressing the `.rda` blobs:
 
 ```bash
 _R_CHECK_COMPACT_DATA_=false Rscript --vanilla -e '

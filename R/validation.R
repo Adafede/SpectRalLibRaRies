@@ -115,7 +115,7 @@ validate_expected_polarity <- function(df, polarity) {
       opp_pol <- if (is_pos) 0 else 1
       bad_pol <- !is.na(pol_col) & pol_col == opp_pol
     } else if (is.character(pol_col)) {
-      pol_l <- tolower(trimws(pol_col))
+      pol_l <- tolower(pol_col)
       opp_pol <- if (is_pos) c("neg", "negative") else c("pos", "positive")
       bad_pol <- !is.na(pol_l) & pol_l %in% opp_pol
     } else {
@@ -154,7 +154,7 @@ validate_polarity_charge <- function(polarity, charge) {
     is_pos <- !is.na(polarity) & polarity == 1
     is_neg <- !is.na(polarity) & polarity == 0
   } else if (is.character(polarity)) {
-    pol_l <- tolower(trimws(polarity))
+    pol_l <- tolower(polarity)
     is_pos <- !is.na(pol_l) & pol_l %in% c("pos", "positive")
     is_neg <- !is.na(pol_l) & pol_l %in% c("neg", "negative")
   } else {
