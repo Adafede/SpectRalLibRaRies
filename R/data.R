@@ -78,7 +78,8 @@ NULL
 #'
 #' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
-#' @source MassBank database (<https://massbank.jp/MassBank/>).
+#' @source MassBank database (\doi{10.5281/zenodo.3378723}; GitHub release
+#'   `2025.10`).
 #'
 #' @examples
 #' \donttest{
@@ -99,7 +100,8 @@ NULL
 #'
 #' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
-#' @source MassBank database (<https://massbank.jp/MassBank/>).
+#' @source MassBank database (\doi{10.5281/zenodo.3378723}; GitHub release
+#'   `2025.10`).
 #'
 #' @examples
 #' \donttest{
@@ -357,7 +359,8 @@ NULL
 #'
 #' @format Same 3-column `data.frame` schema as [gnps_prepared].
 #'
-#' @source MassBank database (<https://massbank.jp/MassBank/>).
+#' @source MassBank database (\doi{10.5281/zenodo.3378723}; GitHub release
+#'   `2025.10`).
 #'
 #' @examples
 #' \donttest{

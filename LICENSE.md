@@ -16,7 +16,7 @@ Each spectral library within `SpectRalLibRaRies` is provided under its original 
 - **Merlin**: CC0
 - **MultiMS2**: CC0
 - **Enveda-180**: CC-BY
-- **ISDB-NormanSusDat**: CC-BY (NIST SusDat)
+- **ISDB-NormanSusDat**: CC-BY (NORMAN Suspect List Exchange)
 - **ISDB-Wikidata**: CC0
 
 Consult `library_registry()$license` and the upstream dataset citations in `README.md` for attribution details.

@@ -8,7 +8,8 @@
 Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 }
 \source{
-MassBank database (\url{https://massbank.jp/MassBank/}).
+MassBank database (\doi{10.5281/zenodo.3378723}; GitHub release
+\code{2025.10}).
 }
 \usage{
 data(massbank_neg)

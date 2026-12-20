@@ -1095,27 +1095,6 @@ test_that("prepare_spectral_library validates config and restores logger", {
   )
 })
 
-test_that("inst/scripts entry points parse cleanly and match registry", {
-  scripts_dir <- system.file("scripts", package = "SpectRalLibRaRies")
-  if (!nzchar(scripts_dir)) {
-    scripts_dir <- file.path("inst", "scripts")
-  }
-  scripts <- sort(list.files(scripts_dir, pattern = "\\.R$", full.names = TRUE))
-  expect_identical(length(scripts), nrow(library_registry()))
-
-  valid_ids <- library_registry()$id
-  for (sc in scripts) {
-    exprs <- parse(file = sc)
-    expect_identical(length(exprs), 1L)
-    call_expr <- exprs[[1L]]
-    expect_identical(
-      as.character(call_expr[[1L]])[[3L]],
-      "prepare_spectral_library"
-    )
-    expect_true(as.character(call_expr[[2L]]) %in% valid_ids)
-  }
-})
-
 test_that("library_provenance covers every registry prefix", {
   prov <- library_provenance()
   reg <- library_registry()

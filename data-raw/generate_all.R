@@ -1,5 +1,12 @@
+# Set SPECTRAL_LIBRARIES_REFRESH=true to re-download from upstream instead of
+# rebuilding shipped .rda files from the recorded provenance prefixes.
+refresh <- identical(
+  tolower(Sys.getenv("SPECTRAL_LIBRARIES_REFRESH", "false")),
+  "true"
+)
 start_time <- Sys.time()
 reg <- SpectRalLibRaRies::library_registry()
+prov <- SpectRalLibRaRies::library_provenance()
 state <- new.env(parent = emptyenv())
 state$generated <- character()
 state$failed <- character()
@@ -9,8 +16,13 @@ for (lib_id in reg$id) {
   message("Generating library: ", lib_id)
   tryCatch(
     {
-      SpectRalLibRaRies::prepare_spectral_library(lib_id)
-      SpectRalLibRaRies::export_library_rda(lib_id)
+      if (refresh) {
+        SpectRalLibRaRies::prepare_spectral_library(lib_id, log_file = "auto")
+        SpectRalLibRaRies::export_library_rda(lib_id)
+      } else {
+        prefix <- prov$interim_prefix[match(lib_id, prov$id)]
+        SpectRalLibRaRies::export_library_rda(lib_id, interim_prefix = prefix)
+      }
       state$generated <- c(state$generated, lib_id)
     },
     error = function(e) {
@@ -60,6 +72,9 @@ if (length(state$failed) > 0L) {
 }
 
 if (length(rda_files) > 0L) {
-  tools::add_datalist(".", force = TRUE)
+  writeLines(
+    sort(sub("\\.rda$", "", basename(rda_files))),
+    file.path("data", "datalist")
+  )
   message("Updated data/datalist.")
 }
