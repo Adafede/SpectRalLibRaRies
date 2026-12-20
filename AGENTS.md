@@ -64,8 +64,8 @@ Operational reference for coding agents working in `SpectRalLibRaRies`
 - `R/data.R` & `R/SpectRalLibRaRies-package.R`: dataset and package roxygen
   docs.
 - `data/` & `data/datalist`: 21 LFS-tracked `.rda` datasets plus dataset index.
-- `inst/paths.yaml`, `inst/WORDLIST`, `inst/scripts/`: upstream source YAML,
-  C-sorted spelling wordlist, and per-library generator wrappers.
+- `inst/paths.yaml` & `inst/WORDLIST`: upstream source YAML and C-sorted
+  spelling wordlist.
 - `tests/testthat/`: `test-spectra-utils.R`, `test-library-pipeline.R`,
   `test-library-load.R`, and `test-datasets.R`.
 
