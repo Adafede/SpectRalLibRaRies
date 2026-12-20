@@ -8,7 +8,8 @@ prepare_spectral_library(
   library,
   source_dir = file.path("data", "source"),
   paths_file = NULL,
-  log_file = NULL
+  log_file = NULL,
+  logs_dir = "logs"
 )
 }
 \arguments{
@@ -19,8 +20,13 @@ prepare_spectral_library(
 
 \item{paths_file}{Optional path to a \code{paths.yaml} configuration file.}
 
-\item{log_file}{Optional file path for \code{logger} output. Any active logger
-appender is restored automatically on exit.}
+\item{log_file}{Optional file path for \code{logger} output, or \code{"auto"} to write
+to \code{file.path(logs_dir, spec$log_file)} using the filename registered in
+\code{\link[=library_registry]{library_registry()}}. Any active logger appender is restored automatically
+on exit.}
+
+\item{logs_dir}{Directory used when \code{log_file = "auto"} (\code{"logs"} by
+default).}
 }
 \value{
 The return value of \code{tima::prepare_libraries_spectra()}, invisibly.

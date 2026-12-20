@@ -200,9 +200,34 @@ normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
   chg
 }
 
+normalize_polarity_column <- function(pol) {
+  if (is.character(pol)) {
+    pol <- clean_character_metadata(pol)
+  }
+  validate_polarity_column(pol)
+  if (is.character(pol)) {
+    pol_l <- tolower(pol)
+    out <- rep.int(NA_integer_, length(pol_l))
+    out[pol_l %in% c("pos", "positive")] <- 1L
+    out[pol_l %in% c("neg", "negative")] <- 0L
+    out
+  } else {
+    as.integer(pol)
+  }
+}
+
 apply_polarity_metadata <- function(cols, polarity, n_rows) {
   out <- cols
   if (is.null(polarity)) {
+    if ("polarity" %in% names(out)) {
+      out$polarity <- normalize_polarity_column(out$polarity)
+    }
+    if ("precursorCharge" %in% names(out)) {
+      validate_charge_column(out$precursorCharge)
+      if (!is.integer(out$precursorCharge)) {
+        out$precursorCharge <- as.integer(out$precursorCharge)
+      }
+    }
     if (all(c("polarity", "precursorCharge") %in% names(out))) {
       validate_polarity_charge(out$polarity, out$precursorCharge)
     }
@@ -236,7 +261,10 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
 #' @param df A `data.frame` with `mz` and `intensity` list columns.
 #' @param polarity Optional single character string (`"pos"`, `"positive"`,
 #'   `"neg"`, or `"negative"`, case-insensitive) used to populate `polarity`
-#'   (`1L`/`0L`) and backfill missing `precursorCharge` (`1L`/`-1L`).
+#'   (`1L`/`0L`) and backfill missing `precursorCharge` (`1L`/`-1L`). When
+#'   `NULL`, existing `polarity` (character, logical `NA`, or numeric in
+#'   `{-1, 0, 1}`) and integer-valued `precursorCharge` columns are validated
+#'   and normalized to `integer`.
 #' @param library Optional single non-empty character string naming the source
 #'   library.
 #' @param collapse_synonyms Logical scalar (`FALSE` by default). When `TRUE`,

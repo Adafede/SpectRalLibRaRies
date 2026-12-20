@@ -17,7 +17,7 @@ A base \code{data.frame} with one row per dataset prefix.
 \description{
 Returns the provenance table recording, for each shipped dataset prefix,
 the upstream source and version and the versioned interim build under
-\code{data/interim/libraries/} that \code{export_library_rda()} reads to rebuild the
+\verb{data/interim/libraries/} that \code{export_library_rda()} reads to rebuild the
 shipped \code{.rda} files.
 }
 \details{

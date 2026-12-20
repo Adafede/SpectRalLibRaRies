@@ -16,7 +16,10 @@ harmonize_spectra_df(
 
 \item{polarity}{Optional single character string (\code{"pos"}, \code{"positive"},
 \code{"neg"}, or \code{"negative"}, case-insensitive) used to populate \code{polarity}
-(\code{1L}/\code{0L}) and backfill missing \code{precursorCharge} (\code{1L}/\code{-1L}).}
+(\code{1L}/\code{0L}) and backfill missing \code{precursorCharge} (\code{1L}/\code{-1L}). When
+\code{NULL}, existing \code{polarity} (character, logical \code{NA}, or numeric in
+\verb{\{-1, 0, 1\}}) and integer-valued \code{precursorCharge} columns are validated
+and normalized to \code{integer}.}
 
 \item{library}{Optional single non-empty character string naming the source
 library.}

@@ -128,8 +128,12 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
 #' @inheritParams load_spectral_library
 #' @param source_dir Directory where downloaded raw files are stored.
 #' @param paths_file Optional path to a `paths.yaml` configuration file.
-#' @param log_file Optional file path for `logger` output. Any active logger
-#'   appender is restored automatically on exit.
+#' @param log_file Optional file path for `logger` output, or `"auto"` to write
+#'   to `file.path(logs_dir, spec$log_file)` using the filename registered in
+#'   [library_registry()]. Any active logger appender is restored automatically
+#'   on exit.
+#' @param logs_dir Directory used when `log_file = "auto"` (`"logs"` by
+#'   default).
 #'
 #' @return The return value of `tima::prepare_libraries_spectra()`, invisibly.
 #'
@@ -145,12 +149,17 @@ prepare_spectral_library <- function(
   library,
   source_dir = file.path("data", "source"),
   paths_file = NULL,
-  log_file = NULL
+  log_file = NULL,
+  logs_dir = "logs"
 ) {
   spec <- get_library_spec(library)
   validate_single_string(source_dir, "source_dir")
   if (!is.null(log_file)) {
     validate_single_string(log_file, "log_file")
+    if (identical(log_file, "auto")) {
+      validate_single_string(logs_dir, "logs_dir")
+      log_file <- file.path(logs_dir, spec$log_file)
+    }
   }
   cfg <- read_library_paths(paths_file)
   url_cfg <- cfg$urls[[spec$yaml_key]]
