@@ -559,9 +559,9 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
 
   pol_null_chr_chg <- pol_null_ok
   pol_null_chr_chg$precursorCharge <- c("-1", "-2")
-  expect_identical(
-    harmonize_spectra_df(pol_null_chr_chg, polarity = NULL)$precursorCharge,
-    c("-1", "-2")
+  expect_error(
+    harmonize_spectra_df(pol_null_chr_chg, polarity = NULL),
+    "Column 'precursorCharge' must be numeric"
   )
 
   zero_chg <- raw_df
@@ -581,14 +581,14 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
       transform(zero_chg, polarity = c(1L, 1L)),
       polarity = NULL
     ),
-    "positive precursorCharge"
+    "finite non-zero 32-bit integers"
   )
   expect_error(
     harmonize_spectra_df(
       transform(zero_chg_neg, polarity = c(0L, 0L)),
       polarity = NULL
     ),
-    "negative precursorCharge"
+    "finite non-zero 32-bit integers"
   )
 
   # Mixed factor + character and nested lists in normalize_synonyms_list()
@@ -659,4 +659,174 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
       "negative charges"
     )
   }
+})
+
+test_that("validation guards reject malformed chunks, dims, dupes, and types", {
+  val_peaks <- getFromNamespace("validate_numeric_peaks", "SpectRalLibRaRies")
+  val_exp <- getFromNamespace(
+    "validate_expected_polarity",
+    "SpectRalLibRaRies"
+  )
+
+  for (bad_cs in list(0L, -1L, 1.5, NA_real_, Inf, "2", c(1L, 2L))) {
+    expect_error(
+      val_peaks(list(c(1, 2)), "mz", chunk_size = bad_cs),
+      "chunk_size"
+    )
+  }
+
+  df <- make_valid_spectra_df()
+  mat_df <- df
+  mat_df$mz[[1L]] <- matrix(c(1, 2, 3, 4), nrow = 2L)
+  expect_error(validate_spectra_df(mat_df), "numeric vectors")
+
+  dup_df <- cbind(df, precursor_mz = df$precursor_mz)
+  expect_error(validate_spectra_df(dup_df), "duplicate column names")
+
+  named_df <- df
+  names(named_df$mz) <- c("x", "y")
+  names(named_df$intensity) <- c("a", "b")
+  expect_identical(validate_spectra_df(named_df), named_df)
+
+  bad_pol_fac <- df
+  bad_pol_fac$polarity <- factor(c(NA_character_, NA_character_))
+  expect_error(
+    validate_spectra_df(bad_pol_fac, check_metadata = TRUE),
+    "numeric, integer, or character"
+  )
+
+  for (bad_chg in list(0.5, 1.5, 1e12, -1e12, NaN, Inf)) {
+    bad_chg_df <- df
+    bad_chg_df$precursorCharge <- c(bad_chg, 1)
+    expect_error(
+      validate_spectra_df(bad_chg_df, check_metadata = TRUE),
+      "finite non-zero 32-bit integers"
+    )
+  }
+
+  bad_camel_df <- df
+  bad_camel_df$precursorMz <- c(-1, 181.0720)
+  expect_error(
+    validate_spectra_df(bad_camel_df, check_metadata = TRUE),
+    "precursorMz"
+  )
+
+  ok_camel_df <- df
+  ok_camel_df$precursorMz <- df$precursor_mz
+  expect_identical(
+    validate_spectra_df(ok_camel_df, check_metadata = TRUE),
+    ok_camel_df
+  )
+
+  # validate_expected_polarity checks
+  expect_identical(val_exp(df, "pos"), df)
+  expect_error(val_exp(df, "neg"), "Inconsistent 'polarity'")
+  expect_error(val_exp(df, "invalid"), "polarity must be one of")
+
+  df_chr_pol <- df
+  df_chr_pol$polarity <- c("neg", "negative")
+  df_chr_pol$precursorCharge <- c(-1L, -1L)
+  expect_identical(val_exp(df_chr_pol, "neg"), df_chr_pol)
+  expect_error(val_exp(df_chr_pol, "pos"), "Inconsistent 'polarity'")
+
+  df_na_pol <- df
+  df_na_pol$polarity <- c(NA, NA)
+  expect_identical(val_exp(df_na_pol, "pos"), df_na_pol)
+
+  df_unk_pol <- df
+  df_unk_pol$polarity <- c(-1L, NA_integer_)
+  df_unk_pol$precursorCharge <- c(-1L, -1L)
+  expect_identical(val_exp(df_unk_pol, "neg"), df_unk_pol)
+
+  df_opp_chg <- df[, setdiff(names(df), "polarity"), drop = FALSE]
+  expect_error(val_exp(df_opp_chg, "neg"), "Inconsistent 'precursorCharge'")
+  df_opp_chg_pos <- df_opp_chg
+  df_opp_chg_pos$precursorCharge <- c(-1L, 1L)
+  expect_error(val_exp(df_opp_chg_pos, "pos"), "Inconsistent 'precursorCharge'")
+})
+
+test_that("spectra_to_df converts S4 List columns to plain base lists", {
+  df <- make_valid_spectra_df()
+  sp <- df_to_spectra(df)
+  sp$tags <- Spectra::mz(sp)
+  restored <- spectra_to_df(sp)
+  expect_identical(class(restored), "data.frame")
+  expect_true(is.list(restored$tags))
+  expect_false(inherits(restored$tags, "List"))
+  expect_identical(restored$tags, df$mz)
+  expect_no_warning(utils::capture.output(restored))
+})
+
+test_that("harmonize_spectra_df handles pmz, inchikey, synonyms, polarity", {
+  df <- make_valid_spectra_df()
+  df$precursorMz <- df$precursor_mz
+  df$molecular_formula <- c(" C8H10N4O2 ", "null")
+  df$inchikey_no_stereo <- c("ryyvlzvuvijvgh-uhfffaoysa-n", "NA")
+  harm <- harmonize_spectra_df(df)
+  expect_identical(harm$molecular_formula, c("C8H10N4O2", NA_character_))
+  expect_identical(
+    harm$inchikey_no_stereo,
+    c("RYYVLZVUVIJVGH-UHFFFAOYSA-N", NA_character_)
+  )
+
+  # sync_precursor_mz edge cases
+  nan_pmz <- df
+  nan_pmz$precursorMz[1L] <- NaN
+  expect_error(harmonize_spectra_df(nan_pmz), "must not contain NaN")
+
+  diff_pmz <- df
+  diff_pmz$precursorMz[1L] <- df$precursor_mz[1L] + 0.01
+  expect_error(harmonize_spectra_df(diff_pmz), "disagree")
+
+  inf_pmz <- df
+  inf_pmz$precursor_mz[1L] <- Inf
+  inf_pmz$precursorMz[1L] <- Inf
+  expect_error(harmonize_spectra_df(inf_pmz), "disagree")
+
+  # Independent inchikey_connectivity_layer when inchikey is absent
+  no_ik_conn <- df[, setdiff(names(df), "inchikey"), drop = FALSE]
+  no_ik_conn$inchikey_connectivity_layer <- c("ryyvlzvuvijvgh", NA_character_)
+  expect_identical(
+    harmonize_spectra_df(no_ik_conn)$inchikey_connectivity_layer,
+    c("RYYVLZVUVIJVGH", NA_character_)
+  )
+
+  # Synonyms: factor, S4 List, nested S4 List, and POSIXlt
+  syn_fac <- df
+  syn_fac$synonyms <- factor(c(" Caf ", "NA"))
+  expect_identical(
+    harmonize_spectra_df(syn_fac, collapse_synonyms = TRUE)$synonyms,
+    c("Caf", NA_character_)
+  )
+
+  s4_list <- Spectra::mz(df_to_spectra(df))
+  syn_s4 <- df
+  syn_s4$synonyms <- s4_list
+  expect_identical(
+    harmonize_spectra_df(syn_s4, collapse_synonyms = TRUE)$synonyms,
+    c("110.071; 138.066; 195.088", "124.051; 181.072")
+  )
+
+  syn_nested_s4 <- df
+  syn_nested_s4$synonyms <- list(s4_list[1L], "Z")
+  expect_identical(
+    harmonize_spectra_df(syn_nested_s4, collapse_synonyms = TRUE)$synonyms,
+    c("110.071; 138.066; 195.088", "Z")
+  )
+
+  syn_posix <- df
+  syn_posix$synonyms <- list(as.POSIXlt("2025-01-02", tz = "UTC"), "Ok")
+  expect_identical(
+    harmonize_spectra_df(syn_posix, collapse_synonyms = TRUE)$synonyms,
+    c("2025-01-02", "Ok")
+  )
+
+  # Reject opposite-polarity column before overwriting polarity
+  opp_pol <- df
+  opp_pol$polarity <- c(0L, 0L)
+  opp_pol$precursorCharge <- c(1L, 1L)
+  expect_error(
+    harmonize_spectra_df(opp_pol, polarity = "pos"),
+    "Inconsistent 'polarity'"
+  )
 })

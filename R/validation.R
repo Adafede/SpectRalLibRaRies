@@ -16,15 +16,30 @@ validate_numeric_peaks <- function(col, col_name, chunk_size = 50000L) {
   if (!is.list(col)) {
     stop("Column '", col_name, "' must be a list column.", call. = FALSE)
   }
+  if (
+    !is.numeric(chunk_size) ||
+      length(chunk_size) != 1L ||
+      is.na(chunk_size) ||
+      !is.finite(chunk_size) ||
+      chunk_size < 1 ||
+      chunk_size != trunc(chunk_size)
+  ) {
+    stop("chunk_size must be a single positive integer.", call. = FALSE)
+  }
   n_rows <- length(col)
   if (n_rows == 0L) {
     return(invisible(col))
   }
-  starts <- seq.int(1L, n_rows, by = chunk_size)
+  step <- as.integer(min(chunk_size, n_rows))
+  starts <- seq.int(1L, n_rows, by = step)
   for (start in starts) {
-    idx <- start:min(start + chunk_size - 1L, n_rows)
+    idx <- start:min(start + step - 1L, n_rows)
     slice <- col[idx]
-    is_num <- vapply(slice, is.numeric, logical(1))
+    is_num <- vapply(
+      slice,
+      function(v) is.numeric(v) && is.null(dim(v)),
+      logical(1)
+    )
     if (!all(is_num)) {
       stop(
         "All entries in '",
@@ -34,13 +49,16 @@ validate_numeric_peaks <- function(col, col_name, chunk_size = 50000L) {
       )
     }
     vals <- unlist(slice, use.names = FALSE)
-    if (length(vals) > 0L && (!all(is.finite(vals)) || any(vals < 0))) {
-      stop(
-        "All values in '",
-        col_name,
-        "' must be finite and non-negative.",
-        call. = FALSE
-      )
+    if (length(vals) > 0L) {
+      rng <- range(vals, na.rm = FALSE)
+      if (!all(is.finite(rng)) || rng[1L] < 0) {
+        stop(
+          "All values in '",
+          col_name,
+          "' must be finite and non-negative.",
+          call. = FALSE
+        )
+      }
     }
   }
   invisible(col)
@@ -63,10 +81,75 @@ validate_numeric_column <- function(x, col_name, predicate, detail) {
   invisible(x)
 }
 
-validate_polarity_charge <- function(polarity, charge) {
-  if (!is.numeric(charge)) {
-    return(invisible(NULL))
+validate_charge_column <- function(charge) {
+  validate_numeric_column(
+    charge,
+    col_name = "precursorCharge",
+    predicate = function(v) {
+      v != 0 & v == trunc(v) & abs(v) <= .Machine$integer.max
+    },
+    detail = "finite non-zero 32-bit integers"
+  )
+}
+
+normalize_polarity_arg <- function(polarity) {
+  validate_single_string(polarity, "polarity")
+  pol_norm <- tolower(trimws(polarity))
+  if (!pol_norm %in% c("pos", "positive", "neg", "negative")) {
+    stop(
+      "polarity must be one of 'pos', 'positive', 'neg', or 'negative'.",
+      call. = FALSE
+    )
   }
+  pol_norm %in% c("pos", "positive")
+}
+
+validate_expected_polarity <- function(df, polarity) {
+  is_pos <- normalize_polarity_arg(polarity)
+  pol_label <- if (is_pos) "positive" else "negative"
+
+  if ("polarity" %in% names(df)) {
+    pol_col <- df$polarity
+    validate_polarity_column(pol_col)
+    if (is.numeric(pol_col)) {
+      opp_pol <- if (is_pos) 0 else 1
+      bad_pol <- !is.na(pol_col) & pol_col == opp_pol
+    } else if (is.character(pol_col)) {
+      pol_l <- tolower(trimws(pol_col))
+      opp_pol <- if (is_pos) c("neg", "negative") else c("pos", "positive")
+      bad_pol <- !is.na(pol_l) & pol_l %in% opp_pol
+    } else {
+      bad_pol <- FALSE
+    }
+    if (any(bad_pol)) {
+      stop(
+        "Inconsistent 'polarity' for requested ",
+        pol_label,
+        " polarity.",
+        call. = FALSE
+      )
+    }
+  }
+
+  if ("precursorCharge" %in% names(df)) {
+    chg_col <- df$precursorCharge
+    validate_charge_column(chg_col)
+    bad_chg <- !is.na(chg_col) & (if (is_pos) chg_col < 0 else chg_col > 0)
+    if (any(bad_chg)) {
+      stop(
+        "Inconsistent 'precursorCharge' for requested ",
+        pol_label,
+        " polarity.",
+        call. = FALSE
+      )
+    }
+  }
+
+  invisible(df)
+}
+
+validate_polarity_charge <- function(polarity, charge) {
+  validate_charge_column(charge)
   if (is.numeric(polarity)) {
     is_pos <- !is.na(polarity) & polarity == 1
     is_neg <- !is.na(polarity) & polarity == 0
@@ -176,7 +259,7 @@ validate_polarity_column <- function(pol) {
     }
     return(invisible(pol))
   }
-  if (!all(is.na(pol))) {
+  if (!(is.logical(pol) && all(is.na(pol)))) {
     stop(
       "Column 'polarity' must be numeric, integer, or character.",
       call. = FALSE
@@ -208,6 +291,14 @@ validate_metadata_columns <- function(df) {
     predicate = function(v) v > 0,
     detail = "finite and strictly positive"
   )
+  if ("precursorMz" %in% names(df)) {
+    validate_numeric_column(
+      df$precursorMz,
+      col_name = "precursorMz",
+      predicate = function(v) v > 0,
+      detail = "finite and strictly positive"
+    )
+  }
   validate_inchikey_column(df$inchikey)
   validate_adduct_column(df$adduct)
   validate_ce_column(df$collision_energy)
@@ -216,12 +307,7 @@ validate_metadata_columns <- function(df) {
     validate_polarity_column(df$polarity)
   }
   if ("precursorCharge" %in% names(df)) {
-    validate_numeric_column(
-      df$precursorCharge,
-      col_name = "precursorCharge",
-      predicate = function(v) v != 0,
-      detail = "finite and non-zero"
-    )
+    validate_charge_column(df$precursorCharge)
   }
   if (all(c("polarity", "precursorCharge") %in% names(df))) {
     validate_polarity_charge(df$polarity, df$precursorCharge)
@@ -266,6 +352,9 @@ validate_spectra_df <- function(df, check_metadata = FALSE) {
     stop("df must be a data.frame.", call. = FALSE)
   }
   validate_single_flag(check_metadata, "check_metadata")
+  if (anyDuplicated(names(df))) {
+    stop("df must not have duplicate column names.", call. = FALSE)
+  }
 
   missing_peaks <- setdiff(c("mz", "intensity"), names(df))
   if (length(missing_peaks) > 0L) {
@@ -279,7 +368,12 @@ validate_spectra_df <- function(df, check_metadata = FALSE) {
   validate_numeric_peaks(df$mz, "mz")
   validate_numeric_peaks(df$intensity, "intensity")
 
-  if (!identical(lengths(df$mz), lengths(df$intensity))) {
+  if (
+    !identical(
+      lengths(df$mz, use.names = FALSE),
+      lengths(df$intensity, use.names = FALSE)
+    )
+  ) {
     stop(
       "Columns 'mz' and 'intensity' must have equal lengths for every row.",
       call. = FALSE

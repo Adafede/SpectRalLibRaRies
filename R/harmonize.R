@@ -29,10 +29,31 @@ sync_precursor_mz <- function(cols) {
     stop("Column 'precursorMz' must be numeric.", call. = FALSE)
   }
   if (has_snake && has_camel) {
-    na_snake <- is.na(out$precursor_mz)
-    out$precursor_mz[na_snake] <- out$precursorMz[na_snake]
-    na_camel <- is.na(out$precursorMz)
-    out$precursorMz[na_camel] <- out$precursor_mz[na_camel]
+    pmz_s <- out$precursor_mz
+    pmz_c <- out$precursorMz
+    if (any(is.nan(pmz_s)) || any(is.nan(pmz_c))) {
+      stop(
+        "Columns 'precursor_mz' and 'precursorMz' must not contain NaN.",
+        call. = FALSE
+      )
+    }
+    both_present <- !is.na(pmz_s) & !is.na(pmz_c)
+    if (any(both_present)) {
+      a <- pmz_s[both_present]
+      b <- pmz_c[both_present]
+      if (any(!is.finite(a) | !is.finite(b) | abs(a - b) > 1e-6)) {
+        stop(
+          "Columns 'precursor_mz' and 'precursorMz' disagree.",
+          call. = FALSE
+        )
+      }
+    }
+    na_snake <- is.na(pmz_s)
+    pmz_s[na_snake] <- pmz_c[na_snake]
+    na_camel <- is.na(pmz_c)
+    pmz_c[na_camel] <- pmz_s[na_camel]
+    out$precursor_mz <- pmz_s
+    out$precursorMz <- pmz_c
   } else if (has_snake) {
     out$precursorMz <- out$precursor_mz
   } else {
@@ -43,23 +64,32 @@ sync_precursor_mz <- function(cols) {
 
 normalize_inchikey_columns <- function(cols) {
   out <- cols
-  if (!("inchikey" %in% names(out)) || !is.character(out$inchikey)) {
-    return(out)
+  has_ik <- "inchikey" %in% names(out) && is.character(out$inchikey)
+  if (has_ik) {
+    out$inchikey <- toupper(out$inchikey)
   }
-  ik <- toupper(out$inchikey)
-  out$inchikey <- ik
+  if (
+    "inchikey_no_stereo" %in%
+      names(out) &&
+      is.character(out$inchikey_no_stereo)
+  ) {
+    out$inchikey_no_stereo <- toupper(out$inchikey_no_stereo)
+  }
   if (
     "inchikey_connectivity_layer" %in%
       names(out) &&
       is.character(out$inchikey_connectivity_layer)
   ) {
     conn <- toupper(out$inchikey_connectivity_layer)
-    cand <- which(is.na(conn) & !is.na(ik))
-    if (length(cand) > 0L) {
-      ok_ik <- grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik[cand], perl = TRUE)
-      fill_idx <- cand[ok_ik]
-      if (length(fill_idx) > 0L) {
-        conn[fill_idx] <- substr(ik[fill_idx], 1L, 14L)
+    if (has_ik) {
+      ik <- out$inchikey
+      cand <- which(is.na(conn) & !is.na(ik))
+      if (length(cand) > 0L) {
+        ok_ik <- grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik[cand], perl = TRUE)
+        fill_idx <- cand[ok_ik]
+        if (length(fill_idx) > 0L) {
+          conn[fill_idx] <- substr(ik[fill_idx], 1L, 14L)
+        }
       }
     }
     out$inchikey_connectivity_layer <- conn
@@ -81,7 +111,10 @@ normalize_synonyms_list <- function(x) {
     flat <- unlist(x, use.names = FALSE)
   } else {
     flatten_chr <- function(el) {
-      if (is.list(el)) {
+      if (inherits(el, "List")) {
+        el <- as.list(el)
+      }
+      if (is.list(el) && !is.object(el)) {
         unlist(lapply(el, flatten_chr), use.names = FALSE)
       } else {
         as.character(el)
@@ -123,8 +156,14 @@ normalize_synonyms_list <- function(x) {
 }
 
 normalize_synonyms_column <- function(x) {
-  if (is.list(x)) {
+  if (inherits(x, "List")) {
+    return(normalize_synonyms_list(as.list(x)))
+  }
+  if (is.list(x) && !is.object(x)) {
     return(normalize_synonyms_list(x))
+  }
+  if (is.factor(x)) {
+    return(clean_character_metadata(as.character(x)))
   }
   if (is.character(x)) {
     return(clean_character_metadata(x))
@@ -169,18 +208,9 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
     }
     return(out)
   }
-  validate_single_string(polarity, "polarity")
-  pol_norm <- tolower(trimws(polarity))
-  if (!pol_norm %in% c("pos", "positive", "neg", "negative")) {
-    stop(
-      "polarity must be one of 'pos', 'positive', 'neg', or 'negative'.",
-      call. = FALSE
-    )
-  }
-  is_pos <- pol_norm %in% c("pos", "positive")
+  is_pos <- normalize_polarity_arg(polarity)
   pol_int <- if (is_pos) 1L else 0L
   charge_int <- if (is_pos) 1L else -1L
-  out$polarity <- rep.int(pol_int, n_rows)
   if ("precursorCharge" %in% names(out)) {
     out$precursorCharge <- normalize_precursor_charge(
       out$precursorCharge,
@@ -190,6 +220,8 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
   } else {
     out$precursorCharge <- rep.int(charge_int, n_rows)
   }
+  validate_expected_polarity(out, polarity)
+  out$polarity <- rep.int(pol_int, n_rows)
   out
 }
 
@@ -252,6 +284,7 @@ harmonize_spectra_df <- function(
       "inchikey",
       "inchikey_connectivity_layer",
       "inchikey_no_stereo",
+      "molecular_formula",
       "name",
       "smiles",
       "smiles_no_stereo",

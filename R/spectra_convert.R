@@ -31,6 +31,10 @@ spectra_to_df <- function(spectra) {
 
   n_spec <- length(spectra)
   cols <- as.list(Spectra::spectraData(spectra))
+  is_s4_list <- vapply(cols, inherits, logical(1), "List")
+  if (any(is_s4_list)) {
+    cols[is_s4_list] <- lapply(cols[is_s4_list], as.list)
+  }
   if (n_spec == 0L) {
     cols$mz <- list()
     cols$intensity <- list()

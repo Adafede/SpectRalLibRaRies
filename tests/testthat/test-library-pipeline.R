@@ -91,6 +91,52 @@ test_that("decompress_gzip_file handles valid and malformed inputs", {
   con_empty <- gzfile(empty_gz, "wb")
   close(con_empty)
   expect_error(decompress_fn(empty_gz), "empty")
+
+  plain_file <- file.path(tmp_dir, "not_gzip.mgf.gz")
+  writeLines("not gzip content", plain_file)
+  expect_error(decompress_fn(plain_file), "not a valid gzip archive")
+
+  nested_dest <- file.path(tmp_dir, "sub", "out.mgf")
+  expect_identical(decompress_fn(gz_path, dest = nested_dest), nested_dest)
+  expect_true(file.exists(nested_dest))
+
+  fail_dest <- file.path(tmp_dir, "fail.mgf")
+  testthat::with_mocked_bindings(
+    file.rename = function(from, to) FALSE,
+    .package = "base",
+    {
+      expect_error(
+        decompress_fn(gz_path, dest = fail_dest),
+        "Failed to move decompressed file"
+      )
+    }
+  )
+  expect_false(file.exists(fail_dest))
+  expect_identical(list.files(tmp_dir, pattern = "^\\.tmp_gz_"), character(0))
+
+  # Mid-stream read error closes both connections and removes temp file
+  orig_read_bin <- base::readBin
+  rb_state <- new.env(parent = emptyenv())
+  rb_state$calls <- 0L
+  mid_dest <- file.path(tmp_dir, "mid_err.mgf")
+  testthat::with_mocked_bindings(
+    readBin = function(...) {
+      rb_state$calls <- rb_state$calls + 1L
+      if (rb_state$calls == 2L) {
+        stop("simulated mid-stream read error", call. = FALSE)
+      }
+      orig_read_bin(...)
+    },
+    .package = "base",
+    {
+      expect_error(
+        decompress_fn(gz_path, dest = mid_dest),
+        "simulated mid-stream read error"
+      )
+    }
+  )
+  expect_false(file.exists(mid_dest))
+  expect_identical(list.files(tmp_dir, pattern = "^\\.tmp_gz_"), character(0))
 })
 
 test_that("extract_zip_member extracts single matching archive entry", {
@@ -151,6 +197,28 @@ test_that("extract_zip_member extracts single matching archive entry", {
     extract_fn(empty_zip, member_pattern = "empty\\.mgf$", exdir = exdir),
     "empty"
   )
+  expect_false(file.exists(file.path(exdir, "empty_arc", "empty.mgf")))
+
+  for (bad_entry in c(
+    "../evil.mgf",
+    "a/../b.mgf",
+    "/abs/evil.mgf",
+    "C:/evil.mgf",
+    "dir/"
+  )) {
+    testthat::with_mocked_bindings(
+      unzip = function(zipfile, files = NULL, list = FALSE, exdir = ".") {
+        data.frame(Name = bad_entry, stringsAsFactors = FALSE)
+      },
+      .package = "utils",
+      {
+        expect_error(
+          extract_fn(zip_path, member_pattern = ".*", exdir = exdir),
+          "Unsafe archive entry path"
+        )
+      }
+    )
+  }
 
   orig_unzip <- utils::unzip
   testthat::local_mocked_bindings(
@@ -189,7 +257,7 @@ test_that("read_prepared_tsv reads plain and gzipped TSVs cleanly", {
       "Cn1cnc2[nH]c(=O)n(C)c(=O)c12"
     ),
     organism_name = c(NA_character_, NA_character_),
-    "extra col" = c("a", "b"),
+    "extra col" = c("00123", "00456"),
     check.names = FALSE,
     stringsAsFactors = FALSE
   )
@@ -203,6 +271,7 @@ test_that("read_prepared_tsv reads plain and gzipped TSVs cleanly", {
   expect_identical(class(df_out), "data.frame")
   expect_identical(names(df_out), names(df_in))
   expect_identical(df_out$structure_smiles, df_in$structure_smiles)
+  expect_identical(df_out[["extra col"]], c("00123", "00456"))
   expect_error(
     read_tsv_fn(file.path(tmp_dir, "missing.tsv.gz")),
     "does not exist"
@@ -463,6 +532,197 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     ),
     "interim_prefix"
   )
+
+  # Empty SOP and blank/NA structure_smiles rejected before writing
+  for (bad_case in list(
+    sop_df[0L, , drop = FALSE],
+    data.frame(
+      structure_smiles = NA_character_,
+      structure_smiles_no_stereo = "C",
+      organism_name = NA_character_,
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      structure_smiles = "   ",
+      structure_smiles_no_stereo = "C",
+      organism_name = NA_character_,
+      stringsAsFactors = FALSE
+    )
+  )) {
+    bad_val_dir <- tempfile("bad_sop_val_", tmpdir = tmp_root)
+    dir.create(file.path(bad_val_dir, "spectra", "exp"), recursive = TRUE)
+    dir.create(file.path(bad_val_dir, "sop"), recursive = TRUE)
+    file.copy(
+      file.path(exp_dir, "multims2_pos.rds"),
+      file.path(bad_val_dir, "spectra", "exp", "multims2_pos.rds")
+    )
+    file.copy(
+      file.path(exp_dir, "multims2_neg.rds"),
+      file.path(bad_val_dir, "spectra", "exp", "multims2_neg.rds")
+    )
+    con_bv <- gzfile(
+      file.path(bad_val_dir, "sop", "multims2_prepared.tsv.gz"),
+      "wt"
+    )
+    utils::write.table(
+      bad_case,
+      con_bv,
+      sep = "\t",
+      row.names = FALSE,
+      quote = FALSE
+    )
+    close(con_bv)
+    bv_out <- tempfile("bv_out_", tmpdir = tmp_root)
+    expect_error(
+      export_library_rda(
+        "multims2",
+        interim_dir = bad_val_dir,
+        out_dir = bv_out
+      )
+    )
+    expect_false(dir.exists(bv_out))
+  }
+
+  # Atomic rollback when neg fails after pos succeeds
+  rb_dir <- file.path(tmp_root, "rollback_out")
+  export_library_rda(
+    "multims2",
+    interim_dir = file.path(tmp_root, "interim"),
+    out_dir = rb_dir
+  )
+  orig_pos <- readBin(
+    file.path(rb_dir, "multims2_pos.rda"),
+    "raw",
+    n = file.info(file.path(rb_dir, "multims2_pos.rda"))$size
+  )
+  rb_in <- file.path(tmp_root, "rb_interim")
+  dir.create(file.path(rb_in, "spectra", "exp"), recursive = TRUE)
+  dir.create(file.path(rb_in, "sop"), recursive = TRUE)
+  file.copy(
+    file.path(exp_dir, "multims2_pos.rds"),
+    file.path(rb_in, "spectra", "exp", "multims2_pos.rds")
+  )
+  bad_neg <- make_pol_df(-1L, "[M-H]-")
+  bad_neg$inchikey <- "BAD_NEG"
+  saveRDS(
+    df_to_spectra(bad_neg),
+    file.path(rb_in, "spectra", "exp", "multims2_neg.rds")
+  )
+  file.copy(
+    file.path(sop_dir, "multims2_prepared.tsv.gz"),
+    file.path(rb_in, "sop", "multims2_prepared.tsv.gz")
+  )
+  expect_error(
+    export_library_rda("multims2", interim_dir = rb_in, out_dir = rb_dir),
+    "inchikey"
+  )
+  after_pos <- readBin(
+    file.path(rb_dir, "multims2_pos.rda"),
+    "raw",
+    n = file.info(file.path(rb_dir, "multims2_pos.rda"))$size
+  )
+  expect_identical(after_pos, orig_pos)
+  expect_identical(
+    list.files(rb_dir, pattern = "^\\.(tmp|bak)_", all.files = TRUE),
+    character(0)
+  )
+
+  # save_named_object_rda rename failure
+  save_fn <- getFromNamespace("save_named_object_rda", "SpectRalLibRaRies")
+  testthat::with_mocked_bindings(
+    file.rename = function(from, to) FALSE,
+    .package = "base",
+    {
+      expect_error(
+        save_fn(list(a = 1), "obj", file.path(rb_dir, "x.rda"), "gzip"),
+        "Failed to write output file"
+      )
+    }
+  )
+
+  # Backup rename failure and commit rename failure (with rollback)
+  orig_rename <- base::file.rename
+  ren_state <- new.env(parent = emptyenv())
+  ren_state$calls <- 0L
+  testthat::with_mocked_bindings(
+    file.rename = function(from, to) {
+      ren_state$calls <- ren_state$calls + 1L
+      # Calls 1-3 are inside save_named_object_rda; call 4 is first backup
+      if (ren_state$calls == 4L) {
+        return(FALSE)
+      }
+      orig_rename(from, to)
+    },
+    .package = "base",
+    {
+      expect_error(
+        export_library_rda(
+          "multims2",
+          interim_dir = file.path(tmp_root, "interim"),
+          out_dir = rb_dir
+        ),
+        "Failed to back up"
+      )
+    }
+  )
+
+  ren_state$calls <- 0L
+  testthat::with_mocked_bindings(
+    file.rename = function(from, to) {
+      ren_state$calls <- ren_state$calls + 1L
+      # 1-3: staged saves, 4: bak pos, 5: move pos, 6: bak neg, 7: move neg fail
+      if (ren_state$calls == 7L) {
+        return(FALSE)
+      }
+      orig_rename(from, to)
+    },
+    .package = "base",
+    {
+      expect_error(
+        export_library_rda(
+          "multims2",
+          interim_dir = file.path(tmp_root, "interim"),
+          out_dir = rb_dir
+        ),
+        "Failed to move output file"
+      )
+    }
+  )
+  restored_pos <- readBin(
+    file.path(rb_dir, "multims2_pos.rda"),
+    "raw",
+    n = file.info(file.path(rb_dir, "multims2_pos.rda"))$size
+  )
+  expect_identical(restored_pos, orig_pos)
+
+  # Fresh dir commit failure unlinks created pos file
+  fresh_fail <- file.path(tmp_root, "fresh_fail")
+  ren_state$calls <- 0L
+  testthat::with_mocked_bindings(
+    file.rename = function(from, to) {
+      ren_state$calls <- ren_state$calls + 1L
+      # 1-3: staged saves, 4: move pos, 5: move neg fails
+      if (ren_state$calls == 5L) {
+        return(FALSE)
+      }
+      orig_rename(from, to)
+    },
+    .package = "base",
+    {
+      expect_error(
+        export_library_rda(
+          "multims2",
+          interim_dir = file.path(tmp_root, "interim"),
+          out_dir = fresh_fail
+        ),
+        "Failed to move output file"
+      )
+    }
+  )
+  expect_identical(
+    list.files(fresh_fail, all.files = TRUE, no.. = TRUE),
+    character(0)
+  )
 })
 
 test_that("prepare_spectral_library validates arguments upfront", {
@@ -714,6 +974,91 @@ test_that("prepare_spectral_library validates config and restores logger", {
     "simulated prepare failure"
   )
   expect_identical(logger::log_appender(), before_app)
+
+  # Invalid paths_file must not create log dir or alter logger appender
+  untouched_log <- file.path(tmp_root, "never_created", "x.log")
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      paths_file = "/nonexistent/paths.yaml",
+      log_file = untouched_log
+    ),
+    "does not exist"
+  )
+  expect_false(dir.exists(dirname(untouched_log)))
+  expect_identical(logger::log_appender(), before_app)
+
+  # Pattern validation, slash trimming, and unsupported mode/archive checks
+  dl_fn <- getFromNamespace("download_library_sources", "SpectRalLibRaRies")
+  spec_fn <- getFromNamespace("get_library_spec", "SpectRalLibRaRies")
+  gnps_spec <- spec_fn("gnps")
+  expect_error(
+    dl_fn(gnps_spec, list(doi = "10.1/x", patterns = list(" ")), tmp_root),
+    "Invalid file patterns"
+  )
+  expect_error(
+    dl_fn(
+      gnps_spec,
+      list(doi = "10.1/x", patterns = list("a/same.mgf", "b/same.mgf")),
+      tmp_root
+    ),
+    "Duplicate destination filename"
+  )
+
+  bad_mode_spec <- gnps_spec
+  bad_mode_spec$download_mode <- "ftp"
+  expect_error(
+    dl_fn(
+      bad_mode_spec,
+      list(doi = "10.1/x", patterns = list("a.mgf")),
+      tmp_root
+    ),
+    "Unsupported download_mode"
+  )
+
+  mb_spec <- spec_fn("massbank")
+  url_state <- new.env(parent = emptyenv())
+  testthat::with_mocked_bindings(
+    get_file = function(url, export) {
+      url_state$url <- url
+      writeLines("NAME: T", export)
+      invisible(export)
+    },
+    .package = "tima",
+    {
+      dl_fn(
+        mb_spec,
+        list(
+          url = "https://example.org///",
+          version = "/2025.10/",
+          patterns = list("/file.msp")
+        ),
+        file.path(tmp_root, "src_err")
+      )
+    }
+  )
+  expect_identical(url_state$url, "https://example.org/2025.10/file.msp")
+
+  bad_arc_spec <- mb_spec
+  bad_arc_spec$archive_type <- "tar"
+  testthat::with_mocked_bindings(
+    get_file = function(url, export) invisible(export),
+    .package = "tima",
+    {
+      expect_error(
+        dl_fn(
+          bad_arc_spec,
+          list(
+            url = "https://example.org",
+            version = "v1",
+            patterns = list("a.tar")
+          ),
+          tmp_root
+        ),
+        "Unsupported archive_type"
+      )
+    }
+  )
 })
 
 test_that("inst/scripts entry points parse cleanly and match registry", {
@@ -764,6 +1109,22 @@ test_that("library_provenance covers every registry prefix", {
     library_provenance("/nonexistent/provenance.csv"),
     "does not exist"
   )
+
+  tmp_prov <- tempfile("prov_bad_")
+  dir.create(tmp_prov)
+  on.exit(unlink(tmp_prov, recursive = TRUE), add = TRUE)
+  missing_col_csv <- file.path(tmp_prov, "missing.csv")
+  writeLines(c("dataset_prefix,upstream_source", "demo,src"), missing_col_csv)
+  expect_error(library_provenance(missing_col_csv), "missing column")
+
+  dup_csv <- file.path(tmp_prov, "dup.csv")
+  hdr <- paste(
+    "dataset_prefix,upstream_source,upstream_version",
+    "interim_prefix,verified_against,note",
+    sep = ","
+  )
+  writeLines(c(hdr, "a,s,v,,,", "a,s,v,,,"), dup_csv)
+  expect_error(library_provenance(dup_csv), "non-empty and unique")
 })
 
 test_that("library_provenance interim prefixes point at committed files", {
