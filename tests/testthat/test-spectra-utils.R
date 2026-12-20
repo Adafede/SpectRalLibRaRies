@@ -830,3 +830,83 @@ test_that("harmonize_spectra_df handles pmz, inchikey, synonyms, polarity", {
     "Inconsistent 'polarity'"
   )
 })
+
+test_that("harmonize_spectra_df normalizes NULL-polarity metadata", {
+  base_row <- make_valid_spectra_df()[1L, , drop = FALSE]
+  make_n <- function(n) {
+    out <- base_row[rep.int(1L, n), , drop = FALSE]
+    rownames(out) <- NULL
+    out
+  }
+
+  # Character polarity + integer-valued double precursorCharge -> Spectra
+  df_chr <- make_n(6L)
+  df_chr$polarity <- c(
+    " pos ",
+    "positive",
+    "NEG",
+    "negative",
+    "NA",
+    NA_character_
+  )
+  df_chr$precursorCharge <- c(1, 2, -1, -2, 1, NA_real_)
+  harm_chr <- harmonize_spectra_df(df_chr, polarity = NULL)
+  expect_identical(
+    harm_chr$polarity,
+    c(1L, 1L, 0L, 0L, NA_integer_, NA_integer_)
+  )
+  expect_identical(
+    harm_chr$precursorCharge,
+    c(1L, 2L, -1L, -2L, 1L, NA_integer_)
+  )
+  sp_chr <- df_to_spectra(harm_chr)
+  expect_s4_class(sp_chr, "Spectra")
+  expect_identical(Spectra::polarity(sp_chr), harm_chr$polarity)
+  expect_identical(Spectra::precursorCharge(sp_chr), harm_chr$precursorCharge)
+
+  # Logical-NA polarity -> integer NA
+  df_lgl <- make_n(2L)
+  df_lgl$polarity <- c(NA, NA)
+  df_lgl$precursorCharge <- c(1, -1)
+  harm_lgl <- harmonize_spectra_df(df_lgl, polarity = NULL)
+  expect_identical(harm_lgl$polarity, c(NA_integer_, NA_integer_))
+  expect_identical(harm_lgl$precursorCharge, c(1L, -1L))
+  expect_s4_class(df_to_spectra(harm_lgl), "Spectra")
+
+  # Integer-valued double polarity in {-1, 0, 1} + NA -> integer
+  df_dbl <- make_n(4L)
+  df_dbl$polarity <- c(1, 0, -1, NA_real_)
+  df_dbl$precursorCharge <- c(1, -1, 2, NA_real_)
+  harm_dbl <- harmonize_spectra_df(df_dbl, polarity = NULL)
+  expect_identical(harm_dbl$polarity, c(1L, 0L, -1L, NA_integer_))
+  expect_identical(harm_dbl$precursorCharge, c(1L, -1L, 2L, NA_integer_))
+  expect_s4_class(df_to_spectra(harm_dbl), "Spectra")
+
+  # Zero-row data.frame preserves integer storage
+  df_zero <- df_chr[0L, , drop = FALSE]
+  harm_zero <- harmonize_spectra_df(df_zero, polarity = NULL)
+  expect_identical(harm_zero$polarity, integer(0))
+  expect_identical(harm_zero$precursorCharge, integer(0))
+  expect_s4_class(df_to_spectra(harm_zero), "Spectra")
+
+  # Invalid polarity rejected even without precursorCharge
+  df_only_pol <- df_dbl[
+    1L,
+    setdiff(names(df_dbl), "precursorCharge"),
+    drop = FALSE
+  ]
+  for (bad_pol in list("weird", 2, 0.5, TRUE)) {
+    tmp_bad <- df_only_pol
+    tmp_bad$polarity <- bad_pol
+    expect_error(harmonize_spectra_df(tmp_bad, polarity = NULL), "polarity")
+  }
+
+  # Inconsistent character polarity and double charge rejected
+  df_mismatch <- make_n(2L)
+  df_mismatch$polarity <- c("pos", "neg")
+  df_mismatch$precursorCharge <- c(1, 2)
+  expect_error(
+    harmonize_spectra_df(df_mismatch, polarity = NULL),
+    "Inconsistent 'precursorCharge'"
+  )
+})

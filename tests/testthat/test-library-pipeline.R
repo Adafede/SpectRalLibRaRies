@@ -732,6 +732,10 @@ test_that("prepare_spectral_library validates arguments upfront", {
     "source_dir"
   )
   expect_error(
+    prepare_spectral_library("gnps", log_file = "auto", logs_dir = ""),
+    "logs_dir"
+  )
+  expect_error(
     prepare_spectral_library(
       "multims2",
       paths_file = "/nonexistent/paths.yaml"
@@ -829,6 +833,25 @@ test_that("prepare_spectral_library handles mocked sources and logger", {
   )
   expect_true(grepl("MassBank_NISTformat\\.msp$", captured$url$url))
   expect_identical(basename(res_mb$input), "MassBank_NISTformat.msp")
+
+  # log_file = "auto" resolves to file.path(logs_dir, spec$log_file)
+  auto_logs_dir <- file.path(tmp_root, "auto_logs")
+  res_auto <- prepare_spectral_library(
+    "gnps",
+    source_dir = file.path(tmp_root, "src_auto"),
+    log_file = "auto",
+    logs_dir = auto_logs_dir
+  )
+  expect_identical(res_auto$status, "ok")
+  auto_log_path <- file.path(auto_logs_dir, "gnps.log")
+  expect_true(file.exists(auto_log_path))
+  auto_log_lines <- readLines(auto_log_path)
+  expect_true(any(grepl(
+    "Preparing spectral library: gnps",
+    auto_log_lines,
+    fixed = TRUE
+  )))
+  expect_identical(logger::log_appender(), before_app)
 })
 
 test_that("prepare_spectral_library validates config and restores logger", {
@@ -986,6 +1009,17 @@ test_that("prepare_spectral_library validates config and restores logger", {
     "does not exist"
   )
   expect_false(dir.exists(dirname(untouched_log)))
+  untouched_auto_dir <- file.path(tmp_root, "never_created_auto")
+  expect_error(
+    prepare_spectral_library(
+      "gnps",
+      paths_file = "/nonexistent/paths.yaml",
+      log_file = "auto",
+      logs_dir = untouched_auto_dir
+    ),
+    "does not exist"
+  )
+  expect_false(dir.exists(untouched_auto_dir))
   expect_identical(logger::log_appender(), before_app)
 
   # Pattern validation, slash trimming, and unsupported mode/archive checks
