@@ -26,8 +26,10 @@ Operational reference for coding agents working in `SpectRalLibRaRies`
    - `jarl check .`
    - `tombi lint .`
    - `panache lint .`
-2. Package lint & spell check (safe without loading `data/`):
-   - `Rscript --vanilla -e 'l <- lintr::lint_package(); print(l); stopifnot(length(l) == 0L); s <- spelling::spell_check_package("."); print(s); stopifnot(nrow(s) == 0L)'`
+2. Package lint & spell check (install `--no-data` so `object_usage_linter`
+   sees internal helpers without loading 2.8 GB `data/*.rda`):
+   - `TMP_LIB=$(mktemp -d) && R CMD INSTALL --no-data --no-multiarch -l "$TMP_LIB" . && R_LIBS="$TMP_LIB" Rscript --vanilla -e 'library(SpectRalLibRaRies); l <- lintr::lint_package(); print(l); stopifnot(length(l) == 0L)' && rm -rf "$TMP_LIB"`
+   - `Rscript --vanilla -e 's <- spelling::spell_check_package("."); print(s); stopifnot(nrow(s) == 0L)'`
 3. Regenerate roxygen2 docs (`NAMESPACE` and `man/*.Rd`):
    - `TMP_LIB=$(mktemp -d) && R CMD INSTALL --no-data --no-multiarch -l "$TMP_LIB" . && R_LIBS="$TMP_LIB" Rscript --vanilla -e 'roxygen2::roxygenise(".", load_code = "installed")' && rm -rf "$TMP_LIB"`
 4. Run tests against a temp-installed package:
@@ -47,19 +49,24 @@ Operational reference for coding agents working in `SpectRalLibRaRies`
 
 ## Repository Map
 
-- `R/validation.R`: scalar/column guards, chunked `validate_numeric_peaks()`,
-  `validate_polarity_charge()`, and `validate_spectra_df()`.
+- `R/validation.R`: scalar/column guards, shared `PRECURSOR_MZ_TOL`, polarity
+  constants/parser (`POLARITY_POS`, `POLARITY_NEG`, `parse_polarity_values()`),
+  chunked `validate_numeric_peaks()`, `validate_polarity_charge()`, and
+  `validate_spectra_df()` (including `precursor_mz`/`precursorMz` agreement).
 - `R/spectra_convert.R`: `spectra_to_df()` and `df_to_spectra()`.
-- `R/harmonize.R`: `harmonize_spectra_df()` and metadata/synonym normalizers.
+- `R/harmonize.R`: `harmonize_spectra_df()`, metadata/synonym normalizers, and
+  `process_spectra_df()`.
 - `R/library_registry.R`: `library_registry()`, `read_library_paths()`,
   `get_library_spec()`, and `library_provenance()` (reads
   `inst/extdata/provenance.csv`; keep it in sync with `data-raw/` interim
   prefixes).
 - `R/library_io.R`: `configure_library_logger()`, `decompress_gzip_file()`,
-  `extract_zip_member()`, `read_prepared_tsv()`, and `save_named_object_rda()`.
-- `R/pipeline.R`: `prepare_spectral_library()`, `export_library_rda()`, and
-  download helpers.
-- `R/library_load.R`: `load_spectral_library()` and
+  `extract_zip_member()`, `read_prepared_tsv()` (`fill = FALSE`), and
+  `save_named_object_rda()`.
+- `R/pipeline.R`: `prepare_spectral_library()`, `export_library_rda()`
+  (decomposed into `validate_prepared_sop_df()`, `stage_library_rda()`, and
+  `commit_staged_files()`), and `download_library_sources()`.
+- `R/library_load.R`: `load_dataset_object()`, `load_spectral_library()`, and
   `load_prepared_structures()`.
 - `R/data.R` & `R/SpectRalLibRaRies-package.R`: dataset and package roxygen
   docs.
@@ -72,7 +79,8 @@ Operational reference for coding agents working in `SpectRalLibRaRies`
 ## Conventions and Definition of Done
 
 - `.air.toml` (`line-width = 80`, 2-space indent) is canonical; `.lintr` sets
-  `indentation_linter = NULL` and `line_length_linter(80L)`.
+  `indentation_linter = NULL`, `object_name_linter = NULL`, and
+  `line_length_linter(80L)` (with `object_usage_linter` enabled).
 - Never use `return()` as the final expression of a function or block.
 - Keep `.Rbuildignore` and `inst/WORDLIST` sorted in the `C` locale
   (`LC_ALL=C sort -u -o <file> <file>`).
