@@ -14,7 +14,7 @@ Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 data(merlin_neg)
 }
 \description{
-Harmonized MS/MS metadata and peak list columns from the Merlin library
+MS/MS metadata and peak list columns from the Merlin library
 (negative polarity).
 }
 \examples{

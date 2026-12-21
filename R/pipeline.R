@@ -39,6 +39,37 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
   is_cfg_str <- function(v) {
     is.character(v) && length(v) == 1L && !is.na(v) && nzchar(trimws(v))
   }
+  if (!spec$download_mode %in% c("zenodo", "url")) {
+    stop(
+      "Unsupported download_mode '",
+      spec$download_mode,
+      "' for library '",
+      spec$id,
+      "'.",
+      call. = FALSE
+    )
+  }
+  if (!spec$archive_type %in% c("gzip", "zip", "none")) {
+    stop(
+      "Unsupported archive_type '",
+      spec$archive_type,
+      "' for library '",
+      spec$id,
+      "'.",
+      call. = FALSE
+    )
+  }
+  if (
+    identical(spec$archive_type, "zip") && !is_cfg_str(spec$zip_member_pattern)
+  ) {
+    stop(
+      "Missing zip_member_pattern for library '",
+      spec$id,
+      "'.",
+      call. = FALSE
+    )
+  }
+
   switch(
     spec$download_mode,
     zenodo = {
@@ -70,15 +101,7 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
         remote <- paste(base_url, ver, trim_slashes(patterns[[i]]), sep = "/")
         tima::get_file(url = remote, export = local_files[[i]])
       }
-    },
-    stop(
-      "Unsupported download_mode '",
-      spec$download_mode,
-      "' for library '",
-      spec$id,
-      "'.",
-      call. = FALSE
-    )
+    }
   )
 
   switch(
@@ -106,15 +129,7 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
         )
       }
       local_files
-    },
-    stop(
-      "Unsupported archive_type '",
-      spec$archive_type,
-      "' for library '",
-      spec$id,
-      "'.",
-      call. = FALSE
-    )
+    }
   )
 }
 
@@ -216,6 +231,161 @@ prepare_spectral_library <- function(
   invisible(res)
 }
 
+validate_prepared_sop_df <- function(prepared_df, lib_id) {
+  req_sop <- c(
+    "structure_smiles",
+    "structure_smiles_no_stereo",
+    "organism_name"
+  )
+  missing_sop <- setdiff(req_sop, names(prepared_df))
+  if (length(missing_sop) > 0L) {
+    stop(
+      "Prepared SOP table for '",
+      lib_id,
+      "' is missing column(s): ",
+      paste(missing_sop, collapse = ", "),
+      call. = FALSE
+    )
+  }
+  if (nrow(prepared_df) == 0L) {
+    stop(
+      "Prepared SOP table for '",
+      lib_id,
+      "' must contain at least one row.",
+      call. = FALSE
+    )
+  }
+  if (
+    !is.character(prepared_df$structure_smiles) ||
+      anyNA(prepared_df$structure_smiles) ||
+      !all(nzchar(trimws(prepared_df$structure_smiles)))
+  ) {
+    stop(
+      "Column 'structure_smiles' in prepared SOP table for '",
+      lib_id,
+      "' must contain non-empty character values.",
+      call. = FALSE
+    )
+  }
+  invisible(prepared_df)
+}
+
+stage_library_rda <- function(
+  spec,
+  in_files,
+  out_dir,
+  harmonize,
+  validate,
+  compress
+) {
+  prepared_df <- read_prepared_tsv(in_files[["prepared"]])
+  validate_prepared_sop_df(prepared_df, spec$id)
+
+  if (!dir.exists(out_dir)) {
+    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  }
+
+  staged <- character()
+  ok <- FALSE
+  on.exit(
+    if (!ok) {
+      unlink(staged[file.exists(staged)])
+    },
+    add = TRUE
+  )
+
+  tmp_prep <- tempfile(pattern = ".tmp_prepared_", tmpdir = out_dir)
+  staged[["prepared"]] <- tmp_prep
+  save_named_object_rda(
+    obj = prepared_df,
+    obj_name = paste0(spec$dataset_prefix, "_prepared"),
+    out_file = tmp_prep,
+    compress = compress
+  )
+  rm(prepared_df)
+  gc(FALSE)
+
+  for (pol in c("pos", "neg")) {
+    sp <- readRDS(in_files[[pol]])
+    df <- spectra_to_df(sp)
+    rm(sp)
+    df <- process_spectra_df(
+      df = df,
+      polarity = pol,
+      library_name = spec$nam_lib,
+      harmonize = harmonize,
+      validate = validate
+    )$df
+    tmp_out <- tempfile(pattern = paste0(".tmp_", pol, "_"), tmpdir = out_dir)
+    staged[[pol]] <- tmp_out
+    save_named_object_rda(
+      obj = df,
+      obj_name = paste0(spec$dataset_prefix, "_", pol),
+      out_file = tmp_out,
+      compress = compress
+    )
+    rm(df)
+    gc(FALSE)
+  }
+
+  ok <- TRUE
+  staged[c("pos", "neg", "prepared")]
+}
+
+commit_staged_files <- function(staged, out_files, out_dir) {
+  backups <- character()
+  created <- character()
+  committed <- FALSE
+  on.exit(
+    {
+      if (committed) {
+        unlink(backups[file.exists(backups)])
+      } else {
+        unlink(staged[file.exists(staged)])
+        unlink(created[file.exists(created)])
+        for (target in names(backups)) {
+          bak <- backups[[target]]
+          if (file.exists(bak)) {
+            if (file.exists(target)) {
+              unlink(target)
+            }
+            if (!isTRUE(file.rename(bak, target))) {
+              warning(
+                "Failed to restore backup '",
+                bak,
+                "' to '",
+                target,
+                "'. Backup preserved on disk.",
+                call. = FALSE
+              )
+            }
+          }
+        }
+      }
+    },
+    add = TRUE
+  )
+
+  for (nm in c("pos", "neg", "prepared")) {
+    target <- out_files[[nm]]
+    if (file.exists(target)) {
+      bak <- tempfile(pattern = paste0(".bak_", nm, "_"), tmpdir = out_dir)
+      if (!isTRUE(file.rename(target, bak))) {
+        stop("Failed to back up existing file: ", target, call. = FALSE)
+      }
+      backups[[target]] <- bak
+    }
+    if (!isTRUE(file.rename(staged[[nm]], target))) {
+      stop("Failed to move output file into place: ", target, call. = FALSE)
+    }
+    if (!target %in% names(backups)) {
+      created <- c(created, target)
+    }
+  }
+  committed <- TRUE
+  invisible(out_files)
+}
+
 #' Export prepared spectral library intermediates to package `.rda` files
 #'
 #' Reads polarity-split `Spectra` `.rds` files and the prepared structure TSV
@@ -309,123 +479,21 @@ export_library_rda <- function(
     )
   }
 
-  prepared_df <- read_prepared_tsv(in_files[["prepared"]])
-  req_sop <- c(
-    "structure_smiles",
-    "structure_smiles_no_stereo",
-    "organism_name"
-  )
-  missing_sop <- setdiff(req_sop, names(prepared_df))
-  if (length(missing_sop) > 0L) {
-    stop(
-      "Prepared SOP table for '",
-      spec$id,
-      "' is missing column(s): ",
-      paste(missing_sop, collapse = ", "),
-      call. = FALSE
-    )
-  }
-
-  if (nrow(prepared_df) == 0L) {
-    stop(
-      "Prepared SOP table for '",
-      spec$id,
-      "' must contain at least one row.",
-      call. = FALSE
-    )
-  }
-  if (
-    !is.character(prepared_df$structure_smiles) ||
-      anyNA(prepared_df$structure_smiles) ||
-      !all(nzchar(trimws(prepared_df$structure_smiles)))
-  ) {
-    stop(
-      "Column 'structure_smiles' in prepared SOP table for '",
-      spec$id,
-      "' must contain non-empty character values.",
-      call. = FALSE
-    )
-  }
-
-  if (!dir.exists(out_dir)) {
-    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-  }
-
   out_files <- c(
     pos = file.path(out_dir, paste0(spec$dataset_prefix, "_pos.rda")),
     neg = file.path(out_dir, paste0(spec$dataset_prefix, "_neg.rda")),
     prepared = file.path(out_dir, paste0(spec$dataset_prefix, "_prepared.rda"))
   )
 
-  staged <- character()
-  backups <- character()
-  created <- character()
-  committed <- FALSE
-  on.exit(
-    {
-      if (!committed) {
-        unlink(staged[file.exists(staged)])
-        unlink(created[file.exists(created)])
-        for (target in names(backups)) {
-          if (file.exists(backups[[target]])) {
-            file.rename(backups[[target]], target)
-          }
-        }
-      }
-      unlink(backups[file.exists(backups)])
-    },
-    add = TRUE
-  )
-
-  for (pol in c("pos", "neg")) {
-    sp <- readRDS(in_files[[pol]])
-    df <- spectra_to_df(sp)
-    rm(sp)
-    df <- process_spectra_df(
-      df = df,
-      polarity = pol,
-      library_name = spec$nam_lib,
-      harmonize = harmonize,
-      validate = validate
-    )$df
-    tmp_out <- tempfile(pattern = paste0(".tmp_", pol, "_"), tmpdir = out_dir)
-    staged <- c(staged, tmp_out)
-    save_named_object_rda(
-      obj = df,
-      obj_name = paste0(spec$dataset_prefix, "_", pol),
-      out_file = tmp_out,
-      compress = compress
-    )
-    rm(df)
-  }
-
-  tmp_prep <- tempfile(pattern = ".tmp_prepared_", tmpdir = out_dir)
-  staged <- c(staged, tmp_prep)
-  save_named_object_rda(
-    obj = prepared_df,
-    obj_name = paste0(spec$dataset_prefix, "_prepared"),
-    out_file = tmp_prep,
+  staged <- stage_library_rda(
+    spec = spec,
+    in_files = in_files,
+    out_dir = out_dir,
+    harmonize = harmonize,
+    validate = validate,
     compress = compress
   )
 
-  names(staged) <- c("pos", "neg", "prepared")
-  for (nm in c("pos", "neg", "prepared")) {
-    target <- out_files[[nm]]
-    if (file.exists(target)) {
-      bak <- tempfile(pattern = paste0(".bak_", nm, "_"), tmpdir = out_dir)
-      if (!isTRUE(file.rename(target, bak))) {
-        stop("Failed to back up existing file: ", target, call. = FALSE)
-      }
-      backups[[target]] <- bak
-    }
-    if (!isTRUE(file.rename(staged[[nm]], target))) {
-      stop("Failed to move output file into place: ", target, call. = FALSE)
-    }
-    if (!target %in% names(backups)) {
-      created <- c(created, target)
-    }
-  }
-  committed <- TRUE
-
+  commit_staged_files(staged = staged, out_files = out_files, out_dir = out_dir)
   invisible(out_files)
 }

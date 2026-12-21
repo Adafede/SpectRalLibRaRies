@@ -63,6 +63,16 @@ jobs:
       - name: Check lintr and spelling
         shell: Rscript {0}
         run: |
+          tmp_lib <- tempfile("lint_lib_")
+          dir.create(tmp_lib)
+          on.exit(unlink(tmp_lib, recursive = TRUE), add = TRUE)
+          status <- system2(
+            "R",
+            c("CMD", "INSTALL", "--no-data", "--no-multiarch", "-l", tmp_lib, ".")
+          )
+          stopifnot(status == 0L)
+          .libPaths(c(tmp_lib, .libPaths()))
+          library(SpectRalLibRaRies)
           lints <- lintr::lint_package(".")
           print(lints)
           stopifnot(length(lints) == 0L)

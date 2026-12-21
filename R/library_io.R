@@ -1,7 +1,4 @@
-configure_library_logger <- function(log_file = NULL) {
-  if (is.null(log_file)) {
-    return(invisible(NULL))
-  }
+configure_library_logger <- function(log_file) {
   validate_single_string(log_file, "log_file")
   log_dir <- dirname(log_file)
   if (!dir.exists(log_dir)) {
@@ -72,20 +69,26 @@ decompress_gzip_file <- function(
   out_con <- file(tmp_dest, open = "wb")
   out_open <- TRUE
 
-  repeat {
-    chunk <- readBin(in_con, what = "raw", n = 65536L)
-    if (length(chunk) == 0L) {
-      break
+  withCallingHandlers(
+    repeat {
+      chunk <- readBin(in_con, what = "raw", n = 1048576L)
+      if (length(chunk) == 0L) {
+        break
+      }
+      writeBin(chunk, out_con)
+    },
+    warning = function(w) {
+      stop(conditionMessage(w), call. = FALSE)
     }
-    writeBin(chunk, out_con)
-  }
+  )
 
   close(out_con)
   out_open <- FALSE
   close(in_con)
   in_open <- FALSE
 
-  if (!file.exists(tmp_dest) || file.info(tmp_dest)$size <= 0) {
+  sz <- file.info(tmp_dest)$size
+  if (!file.exists(tmp_dest) || is.na(sz) || sz <= 0) {
     stop("Decompressed output file is empty: ", dest, call. = FALSE)
   }
   if (!isTRUE(file.rename(tmp_dest, dest))) {
@@ -151,7 +154,8 @@ extract_zip_member <- function(
   if (length(extracted) != 1L || !file.exists(extracted)) {
     stop("Failed to extract '", matches, "' from ", zip_path, call. = FALSE)
   }
-  if (file.info(extracted)$size <= 0) {
+  sz <- file.info(extracted)$size
+  if (is.na(sz) || sz <= 0) {
     unlink(extracted)
     stop("Extracted file is empty: ", extracted, call. = FALSE)
   }
@@ -174,30 +178,19 @@ read_prepared_tsv <- function(path) {
     check.names = FALSE,
     quote = "",
     comment.char = "",
+    fill = FALSE,
     na.strings = c("", "NA")
   )
 }
 
 save_named_object_rda <- function(obj, obj_name, out_file, compress) {
-  tmp_file <- tempfile(pattern = ".tmp_rda_", tmpdir = dirname(out_file))
-  renamed <- FALSE
-  on.exit(
-    if (!renamed && file.exists(tmp_file)) {
-      unlink(tmp_file)
-    },
-    add = TRUE
-  )
   save_env <- new.env(parent = emptyenv())
   save_env[[obj_name]] <- obj
   save(
     list = obj_name,
-    file = tmp_file,
+    file = out_file,
     envir = save_env,
     compress = compress
   )
-  if (!isTRUE(file.rename(tmp_file, out_file))) {
-    stop("Failed to write output file: ", out_file, call. = FALSE)
-  }
-  renamed <- TRUE
   invisible(out_file)
 }

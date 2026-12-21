@@ -22,8 +22,13 @@ energy label, and compound identifier.}
 \item{inchi, inchi_no_stereo, name}{Character InChI strings and compound
 name.}
 \item{precursor_mz}{Numeric precursor m/z.}
-\item{spectrum_id, splash, synonyms, library}{Character or list spectrum
-identifier, SPLASH, synonyms, and source library name.}
+\item{spectrum_id, splash, library}{Character spectrum identifier, SPLASH,
+and source library name.}
+\item{synonyms}{Character vector or list column of synonyms (some upstream
+libraries such as MassBank store list entries). Use
+\code{collapse_synonyms = TRUE} with \code{harmonize = TRUE} in
+\code{\link[=load_spectral_library]{load_spectral_library()}} or \code{\link[=harmonize_spectra_df]{harmonize_spectra_df()}} to collapse list
+values to semicolon-delimited character strings (\code{"; "} separator).}
 \item{smiles, inchikey, molecular_formula, exact_mass}{Standardized
 structure metadata from \code{tima}.}
 \item{smiles_no_stereo, xlogp}{Flat SMILES and computed XLogP.}
@@ -40,8 +45,11 @@ characters and stereochemistry-stripped InChIKey.}
 data(gnps_pos)
 }
 \description{
-Harmonized MS/MS metadata and peak list columns from the Global Natural
-Products Social Molecular Networking (GNPS) database (positive polarity).
+MS/MS metadata and peak list columns from the Global Natural Products Social
+Molecular Networking (GNPS) database (positive polarity). Shipped spectral
+tables are stored as raw exported tables; pass \code{harmonize = TRUE} to
+\code{\link[=load_spectral_library]{load_spectral_library()}} (or call \code{\link[=harmonize_spectra_df]{harmonize_spectra_df()}}) to normalize
+metadata, polarity, and charge.
 }
 \examples{
 \donttest{

@@ -20,7 +20,21 @@ Thank you for contributing to `SpectRalLibRaRies`.
 Install R dependencies for local development:
 
 ```r
-install.packages(c("BiocManager", "remotes", "testthat", "roxygen2", "covr", "lintr", "spelling", "rcmdcheck"))
+install.packages(c(
+  "BiocManager",
+  "remotes",
+  "logger",
+  "yaml",
+  "testthat",
+  "roxygen2",
+  "covr",
+  "lintr",
+  "spelling",
+  "rcmdcheck",
+  "cffr",
+  "grateful",
+  "knitr"
+))
 BiocManager::install("Spectra")
 remotes::install_github("taxonomicallyinformedannotation/tima")
 ```
@@ -88,7 +102,10 @@ air format . --check
 jarl check .
 tombi lint .
 panache lint .
-Rscript --vanilla -e 'l <- lintr::lint_package(); print(l); stopifnot(length(l) == 0L)'
+TMP_LIB=$(mktemp -d)
+R CMD INSTALL --no-data --no-multiarch -l "$TMP_LIB" .
+R_LIBS="$TMP_LIB" Rscript --vanilla -e 'library(SpectRalLibRaRies); l <- lintr::lint_package(); print(l); stopifnot(length(l) == 0L)'
+rm -rf "$TMP_LIB"
 Rscript --vanilla -e 's <- spelling::spell_check_package("."); print(s); stopifnot(nrow(s) == 0L)'
 prek run --all-files
 ```

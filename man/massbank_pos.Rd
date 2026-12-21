@@ -15,7 +15,7 @@ MassBank database (\doi{10.5281/zenodo.3378723}; GitHub release
 data(massbank_pos)
 }
 \description{
-Harmonized MS/MS metadata and peak list columns from MassBank (positive
+MS/MS metadata and peak list columns from MassBank (positive
 polarity).
 }
 \examples{

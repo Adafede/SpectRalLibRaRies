@@ -51,11 +51,19 @@ prep <- load_prepared_structures("multims2")
 Each library listed in `library_registry()` is provided in three datasets:
 
 - `<prefix>_pos`: positive-polarity MS/MS spectra (38 columns, with `mz` and
-  `intensity` list columns)
+  `intensity` list columns; `synonyms` may be a list column in raw datasets)
 - `<prefix>_neg`: negative-polarity MS/MS spectra (38 columns, with `mz` and
-  `intensity` list columns)
+  `intensity` list columns; `synonyms` may be a list column in raw datasets)
 - `<prefix>_prepared`: distinct standardized structures (3 columns:
   `structure_smiles`, `structure_smiles_no_stereo`, `organism_name`)
+
+Shipped spectral datasets are loaded without harmonization by default
+(`load_spectral_library()` keeps `harmonize = FALSE`, `validate = FALSE`, and
+`collapse_synonyms = FALSE`). Pass `harmonize = TRUE` to normalize metadata,
+polarity, and charge, and `collapse_synonyms = TRUE` to collapse list-column
+`synonyms` into semicolon-delimited strings. Note that the ISDB-Wikidata DOI
+(`10.5281/zenodo.5607185`) is a concept DOI; the specific record used for the
+shipped dataset is not recorded.
 
 Supported prefixes: `enveda180`, `gnps`, `massbank`, `merlin`, `multims2`,
 `isdbnormansusdat`, and `isdbwikidata`.
