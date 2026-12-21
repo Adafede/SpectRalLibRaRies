@@ -1,35 +1,30 @@
 # SpectRalLibRaRies 0.0.0.9001
 
-- Added `library_provenance()` and `inst/extdata/provenance.csv`, recording the
-  upstream version and interim build behind each shipped dataset. `data-raw/`
-  scripts now rebuild the shipped `.rda` files from those versioned interim
-  builds, and superseded MassBank (2024.11, 2025.05) and Merlin (13911806)
-  interim builds were removed. The upstream record behind ISDB-Wikidata is not
-  recorded.
-- Added user-facing dataset loaders `load_spectral_library()` (including
-  `collapse_synonyms` forwarding) and `load_prepared_structures()`.
-- Added `data/datalist` to avoid scanning all 21 `.rda` archives during package
-  installation and builds.
-- Decomposed package internals into focused single-responsibility modules
-  (`validation.R`, `spectra_convert.R`, `harmonize.R`, `library_registry.R`,
-  `library_io.R`, `pipeline.R`, and `library_load.R`).
-- Bounded peak validation memory usage via chunked validation in
-  `validate_numeric_peaks()`, added polarity/charge sign consistency checks,
-  added `collapse_synonyms` to `harmonize_spectra_df()`, added `interim_prefix`
-  to `export_library_rda()`, and restored caller logger appenders on exit in
-  `prepare_spectral_library()`.
-- Added `validate_spectra_df()`, `harmonize_spectra_df()`, `library_registry()`,
-  `read_library_paths()`, `prepare_spectral_library()`, and
+- Added `load_spectral_library()` (with optional `harmonize`, `validate`, and
+  `collapse_synonyms` controls) and `load_prepared_structures()` to load shipped
+  datasets as plain `data.frame` or `Spectra` objects.
+- Added `validate_spectra_df()`, `harmonize_spectra_df()`, `spectra_to_df()`,
+  `df_to_spectra()`, `library_registry()`, `read_library_paths()`,
+  `library_provenance()`, `prepare_spectral_library()`, and
   `export_library_rda()`.
-- Improved `spectra_to_df()` and `df_to_spectra()` with explicit input
-  validation and `MsBackendMemory` initialization.
-- Consolidated `inst/scripts/` and `data-raw/` pipelines to use
-  `prepare_spectral_library()` and `export_library_rda()`.
-- Vectorized list-column synonym collapsing in `harmonize_spectra_df()` and
-  enabled PCRE regex matching for InChIKey and polarity validation.
-- Decomposed metadata validation and polarity charge normalization helpers into
-  smaller single-purpose internal functions.
-- Expanded unit test coverage across validation, harmonization, I/O, and
-  pipeline helpers, and updated MassBank and Enveda-180 documentation links.
-- Synchronized dataset documentation in `R/data.R` with the 38-column spectral
-  tables and 3-column `*_prepared` structure tables.
+- Added `inst/extdata/provenance.csv` documenting the upstream version and
+  interim build prefix behind each shipped dataset (noting that the specific
+  record behind `isdbwikidata` is not recorded).
+- Added `data/datalist` so package installation and builds skip scanning all
+  21 `.rda` archives.
+- Improved validation and harmonization consistency: centralized polarity token
+  parsing, checked `precursor_mz`/`precursorMz` agreement in
+  `validate_spectra_df()`, validated single-sided non-finite precursor m/z
+  values and normalized within tolerance in `harmonize_spectra_df()`,
+  restricted all-`NA` `precursorCharge` coercion to logical columns, and
+  enforced strict TSV row width (`fill = FALSE`) in prepared structure reads.
+- Hardened `prepare_spectral_library()` and `export_library_rda()`: validated
+  download mode, archive type, and zip member pattern before downloading; staged
+  and freed the prepared table before reading polarity `.rds` files; removed
+  partial target files before rollback restore and preserved backups if restore
+  fails; escalated `gzfile()` read warnings to errors during decompression.
+- Fixed `data-raw/generate_all.R` to match provenance by `dataset_prefix` and
+  explicitly skip libraries without a committed interim build.
+- Updated dataset documentation (`R/data.R`) to clarify raw vs harmonized loads,
+  list-column `synonyms` storage, and the `isdbwikidata` concept-DOI caveat, and
+  updated MassBank and Enveda-180 source links.

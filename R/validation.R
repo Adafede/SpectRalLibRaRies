@@ -1,3 +1,25 @@
+PRECURSOR_MZ_TOL <- 1e-6
+POLARITY_POS <- c("pos", "positive")
+POLARITY_NEG <- c("neg", "negative")
+
+parse_polarity_values <- function(pol) {
+  if (is.numeric(pol)) {
+    out <- rep.int(NA_integer_, length(pol))
+    out[!is.na(pol) & pol == 1] <- 1L
+    out[!is.na(pol) & pol == 0] <- 0L
+    out[!is.na(pol) & pol == -1] <- -1L
+    return(out)
+  }
+  if (is.character(pol)) {
+    pol_l <- tolower(pol)
+    out <- rep.int(NA_integer_, length(pol_l))
+    out[!is.na(pol_l) & pol_l %in% POLARITY_POS] <- 1L
+    out[!is.na(pol_l) & pol_l %in% POLARITY_NEG] <- 0L
+    return(out)
+  }
+  rep.int(NA_integer_, length(pol))
+}
+
 validate_single_flag <- function(x, name) {
   if (!is.logical(x) || length(x) != 1L || is.na(x)) {
     stop(name, " must be a single non-NA logical value.", call. = FALSE)
@@ -35,12 +57,10 @@ validate_numeric_peaks <- function(col, col_name, chunk_size = 50000L) {
   for (start in starts) {
     idx <- start:min(start + step - 1L, n_rows)
     slice <- col[idx]
-    is_num <- vapply(
-      slice,
-      function(v) is.numeric(v) && is.null(dim(v)),
-      logical(1)
-    )
-    if (!all(is_num)) {
+    if (
+      !all(vapply(slice, is.numeric, logical(1))) ||
+        any(lengths(lapply(slice, dim)) > 0L)
+    ) {
       stop(
         "All entries in '",
         col_name,
@@ -95,13 +115,13 @@ validate_charge_column <- function(charge) {
 normalize_polarity_arg <- function(polarity) {
   validate_single_string(polarity, "polarity")
   pol_norm <- tolower(trimws(polarity))
-  if (!pol_norm %in% c("pos", "positive", "neg", "negative")) {
+  if (!pol_norm %in% c(POLARITY_POS, POLARITY_NEG)) {
     stop(
       "polarity must be one of 'pos', 'positive', 'neg', or 'negative'.",
       call. = FALSE
     )
   }
-  pol_norm %in% c("pos", "positive")
+  pol_norm %in% POLARITY_POS
 }
 
 validate_expected_polarity <- function(df, polarity) {
@@ -111,17 +131,9 @@ validate_expected_polarity <- function(df, polarity) {
   if ("polarity" %in% names(df)) {
     pol_col <- df$polarity
     validate_polarity_column(pol_col)
-    if (is.numeric(pol_col)) {
-      opp_pol <- if (is_pos) 0 else 1
-      bad_pol <- !is.na(pol_col) & pol_col == opp_pol
-    } else if (is.character(pol_col)) {
-      pol_l <- tolower(pol_col)
-      opp_pol <- if (is_pos) c("neg", "negative") else c("pos", "positive")
-      bad_pol <- !is.na(pol_l) & pol_l %in% opp_pol
-    } else {
-      bad_pol <- FALSE
-    }
-    if (any(bad_pol)) {
+    pol_parsed <- parse_polarity_values(pol_col)
+    opp_pol <- if (is_pos) 0L else 1L
+    if (any(!is.na(pol_parsed) & pol_parsed == opp_pol)) {
       stop(
         "Inconsistent 'polarity' for requested ",
         pol_label,
@@ -150,16 +162,9 @@ validate_expected_polarity <- function(df, polarity) {
 
 validate_polarity_charge <- function(polarity, charge) {
   validate_charge_column(charge)
-  if (is.numeric(polarity)) {
-    is_pos <- !is.na(polarity) & polarity == 1
-    is_neg <- !is.na(polarity) & polarity == 0
-  } else if (is.character(polarity)) {
-    pol_l <- tolower(polarity)
-    is_pos <- !is.na(pol_l) & pol_l %in% c("pos", "positive")
-    is_neg <- !is.na(pol_l) & pol_l %in% c("neg", "negative")
-  } else {
-    return(invisible(NULL))
-  }
+  pol_parsed <- parse_polarity_values(polarity)
+  is_pos <- !is.na(pol_parsed) & pol_parsed == 1L
+  is_neg <- !is.na(pol_parsed) & pol_parsed == 0L
 
   has_chg <- !is.na(charge)
   if (any(is_pos & has_chg & charge <= 0)) {
@@ -242,15 +247,10 @@ validate_polarity_column <- function(pol) {
     ))
   }
   if (is.character(pol)) {
-    pol_valid <- pol[!is.na(pol)]
+    pol_valid <- tolower(pol[!is.na(pol)])
     if (
       length(pol_valid) > 0L &&
-        !all(grepl(
-          "^(pos|neg|positive|negative)$",
-          pol_valid,
-          ignore.case = TRUE,
-          perl = TRUE
-        ))
+        !all(pol_valid %in% c(POLARITY_POS, POLARITY_NEG))
     ) {
       stop(
         "Character values in 'polarity' must be positive/negative.",
@@ -298,6 +298,19 @@ validate_metadata_columns <- function(df) {
       predicate = function(v) v > 0,
       detail = "finite and strictly positive"
     )
+    both_present <- !is.na(df$precursor_mz) & !is.na(df$precursorMz)
+    if (
+      any(both_present) &&
+        any(
+          abs(df$precursor_mz[both_present] - df$precursorMz[both_present]) >
+            PRECURSOR_MZ_TOL
+        )
+    ) {
+      stop(
+        "Columns 'precursor_mz' and 'precursorMz' disagree.",
+        call. = FALSE
+      )
+    }
   }
   validate_inchikey_column(df$inchikey)
   validate_adduct_column(df$adduct)

@@ -7,12 +7,26 @@ clean_character_metadata <- function(x) {
   if (any(has_ws)) {
     out[has_ws] <- trimws(out[has_ws])
   }
-  is_missing <- !is.na(out) &
-    (!nzchar(out) | out %in% c("NA", "N/A", "null", "NULL"))
+  is_missing <- out %in% c("", "NA", "N/A", "null", "NULL")
   if (any(is_missing)) {
     out[is_missing] <- NA_character_
   }
   out
+}
+
+validate_pmz_finite <- function(x, col_name) {
+  if (!is.numeric(x)) {
+    stop("Column '", col_name, "' must be numeric.", call. = FALSE)
+  }
+  if (any(is.nan(x) | (!is.na(x) & !is.finite(x)))) {
+    stop(
+      "Column '",
+      col_name,
+      "' must not contain NaN or non-finite values.",
+      call. = FALSE
+    )
+  }
+  invisible(x)
 }
 
 sync_precursor_mz <- function(cols) {
@@ -22,31 +36,26 @@ sync_precursor_mz <- function(cols) {
   if (!has_snake && !has_camel) {
     return(out)
   }
-  if (has_snake && !is.numeric(out$precursor_mz)) {
-    stop("Column 'precursor_mz' must be numeric.", call. = FALSE)
+  if (has_snake) {
+    validate_pmz_finite(out$precursor_mz, "precursor_mz")
   }
-  if (has_camel && !is.numeric(out$precursorMz)) {
-    stop("Column 'precursorMz' must be numeric.", call. = FALSE)
+  if (has_camel) {
+    validate_pmz_finite(out$precursorMz, "precursorMz")
   }
   if (has_snake && has_camel) {
-    pmz_s <- out$precursor_mz
-    pmz_c <- out$precursorMz
-    if (any(is.nan(pmz_s)) || any(is.nan(pmz_c))) {
-      stop(
-        "Columns 'precursor_mz' and 'precursorMz' must not contain NaN.",
-        call. = FALSE
-      )
-    }
+    pmz_s <- as.double(out$precursor_mz)
+    pmz_c <- as.double(out$precursorMz)
     both_present <- !is.na(pmz_s) & !is.na(pmz_c)
     if (any(both_present)) {
-      a <- pmz_s[both_present]
-      b <- pmz_c[both_present]
-      if (any(!is.finite(a) | !is.finite(b) | abs(a - b) > 1e-6)) {
+      if (
+        any(abs(pmz_s[both_present] - pmz_c[both_present]) > PRECURSOR_MZ_TOL)
+      ) {
         stop(
           "Columns 'precursor_mz' and 'precursorMz' disagree.",
           call. = FALSE
         )
       }
+      pmz_c[both_present] <- pmz_s[both_present]
     }
     na_snake <- is.na(pmz_s)
     pmz_s[na_snake] <- pmz_c[na_snake]
@@ -55,9 +64,13 @@ sync_precursor_mz <- function(cols) {
     out$precursor_mz <- pmz_s
     out$precursorMz <- pmz_c
   } else if (has_snake) {
-    out$precursorMz <- out$precursor_mz
+    pmz <- as.double(out$precursor_mz)
+    out$precursor_mz <- pmz
+    out$precursorMz <- pmz
   } else {
-    out$precursor_mz <- out$precursorMz
+    pmz <- as.double(out$precursorMz)
+    out$precursorMz <- pmz
+    out$precursor_mz <- pmz
   }
   out
 }
@@ -103,10 +116,11 @@ normalize_synonyms_list <- function(x) {
     return(character(0))
   }
   lens <- lengths(x)
-  if (all(lens == 0L)) {
+  nz_idx <- which(lens > 0L)
+  if (length(nz_idx) == 0L) {
     return(rep.int(NA_character_, n))
   }
-  is_plain_chr <- lens == 0L | vapply(x, is.character, logical(1))
+  is_plain_chr <- vapply(x[nz_idx], is.character, logical(1))
   if (all(is_plain_chr)) {
     flat <- unlist(x, use.names = FALSE)
   } else {
@@ -136,11 +150,12 @@ normalize_synonyms_list <- function(x) {
   }
   multi_idx <- which(lens > 1L)
   if (length(multi_idx) > 0L) {
-    starts <- ends[multi_idx] - lens[multi_idx] + 1L
+    multi_ends <- ends[multi_idx]
+    starts <- multi_ends - lens[multi_idx] + 1L
     out[multi_idx] <- vapply(
       seq_along(multi_idx),
       function(k) {
-        vals <- flat[starts[k]:ends[multi_idx[k]]]
+        vals <- flat[starts[k]:multi_ends[k]]
         vals <- vals[!is.na(vals)]
         if (length(vals) == 0L) {
           NA_character_
@@ -172,19 +187,12 @@ normalize_synonyms_column <- function(x) {
 }
 
 normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
-  if (!is.numeric(chg_raw) && !all(is.na(chg_raw))) {
-    stop("Column 'precursorCharge' must be numeric.", call. = FALSE)
+  if (is.logical(chg_raw) && all(is.na(chg_raw))) {
+    return(rep.int(charge_int, length(chg_raw)))
   }
+  validate_charge_column(chg_raw)
   chg_num <- as.numeric(chg_raw)
-  bad_val <- is.nan(chg_num) |
-    (!is.na(chg_num) &
-      (!is.finite(chg_num) |
-        chg_num != trunc(chg_num) |
-        abs(chg_num) > .Machine$integer.max))
-  if (
-    any(bad_val) ||
-      any(!is.na(chg_num) & (if (is_pos) chg_num <= 0 else chg_num >= 0))
-  ) {
+  if (any(!is.na(chg_num) & (if (is_pos) chg_num <= 0 else chg_num >= 0))) {
     pol_label <- if (is_pos) "positive" else "negative"
     stop(
       "Inconsistent 'precursorCharge' for ",
@@ -202,15 +210,7 @@ normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
 
 normalize_polarity_column <- function(pol) {
   validate_polarity_column(pol)
-  if (is.character(pol)) {
-    pol_l <- tolower(pol)
-    out <- rep.int(NA_integer_, length(pol_l))
-    out[pol_l %in% c("pos", "positive")] <- 1L
-    out[pol_l %in% c("neg", "negative")] <- 0L
-    out
-  } else {
-    as.integer(pol)
-  }
+  parse_polarity_values(pol)
 }
 
 apply_polarity_metadata <- function(cols, polarity, n_rows) {
@@ -319,7 +319,7 @@ harmonize_spectra_df <- function(
       "smiles_no_stereo",
       "spectrum_id",
       "splash",
-      "library"
+      if (is.null(library)) "library"
     ),
     names(cols)
   )
@@ -344,4 +344,33 @@ harmonize_spectra_df <- function(
   attr(cols, "row.names") <- .set_row_names(n_rows)
   class(cols) <- "data.frame"
   cols
+}
+
+process_spectra_df <- function(
+  df,
+  polarity,
+  library_name,
+  harmonize,
+  validate,
+  collapse_synonyms = FALSE
+) {
+  peaks_validated <- isTRUE(harmonize)
+  if (isTRUE(harmonize)) {
+    df <- harmonize_spectra_df(
+      df,
+      polarity = polarity,
+      library = library_name,
+      collapse_synonyms = collapse_synonyms
+    )
+  }
+  if (isTRUE(validate)) {
+    if (peaks_validated) {
+      validate_metadata_columns(df)
+    } else {
+      validate_spectra_df(df, check_metadata = TRUE)
+      validate_expected_polarity(df, polarity)
+    }
+    peaks_validated <- TRUE
+  }
+  list(df = df, peaks_validated = peaks_validated)
 }

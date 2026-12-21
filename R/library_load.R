@@ -1,39 +1,17 @@
-process_spectra_df <- function(
-  df,
-  polarity,
-  library_name,
-  harmonize,
-  validate,
-  collapse_synonyms = FALSE
-) {
-  peaks_validated <- isTRUE(harmonize)
-  if (isTRUE(harmonize)) {
-    df <- harmonize_spectra_df(
-      df,
-      polarity = polarity,
-      library = library_name,
-      collapse_synonyms = collapse_synonyms
-    )
-  }
-  if (isTRUE(validate)) {
-    if (peaks_validated) {
-      validate_metadata_columns(df)
-    } else {
-      validate_spectra_df(df, check_metadata = TRUE)
-      validate_expected_polarity(df, polarity)
-    }
-    peaks_validated <- TRUE
-  }
-  list(df = df, peaks_validated = peaks_validated)
-}
-
 load_dataset_object <- function(ds_name) {
   env <- new.env(parent = emptyenv())
-  suppressWarnings(utils::data(
-    list = ds_name,
-    package = "SpectRalLibRaRies",
-    envir = env
-  ))
+  withCallingHandlers(
+    utils::data(
+      list = ds_name,
+      package = "SpectRalLibRaRies",
+      envir = env
+    ),
+    warning = function(w) {
+      if (grepl("not found", conditionMessage(w), fixed = TRUE)) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
   if (!exists(ds_name, envir = env, inherits = FALSE)) {
     stop(
       "Dataset '",

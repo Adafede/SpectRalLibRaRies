@@ -9,21 +9,30 @@ reg <- SpectRalLibRaRies::library_registry()
 prov <- SpectRalLibRaRies::library_provenance()
 state <- new.env(parent = emptyenv())
 state$generated <- character()
+state$skipped <- character()
 state$failed <- character()
 state$errors <- character()
 
-for (lib_id in reg$id) {
+for (i in seq_len(nrow(reg))) {
+  lib_id <- reg$id[[i]]
+  ds_prefix <- reg$dataset_prefix[[i]]
   message("Generating library: ", lib_id)
   tryCatch(
     {
       if (refresh) {
         SpectRalLibRaRies::prepare_spectral_library(lib_id, log_file = "auto")
         SpectRalLibRaRies::export_library_rda(lib_id)
+        state$generated <- c(state$generated, lib_id)
       } else {
-        prefix <- prov$interim_prefix[match(lib_id, prov$id)]
-        SpectRalLibRaRies::export_library_rda(lib_id, interim_prefix = prefix)
+        prefix <- prov$interim_prefix[match(ds_prefix, prov$dataset_prefix)]
+        if (is.na(prefix)) {
+          message("Skipping library without committed interim build: ", lib_id)
+          state$skipped <- c(state$skipped, lib_id)
+        } else {
+          SpectRalLibRaRies::export_library_rda(lib_id, interim_prefix = prefix)
+          state$generated <- c(state$generated, lib_id)
+        }
       }
-      state$generated <- c(state$generated, lib_id)
     },
     error = function(e) {
       msg <- conditionMessage(e)
@@ -40,6 +49,8 @@ message(
   elapsed,
   " | succeeded: ",
   length(state$generated),
+  " | skipped: ",
+  length(state$skipped),
   " | failed: ",
   length(state$failed)
 )

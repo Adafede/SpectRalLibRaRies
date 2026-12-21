@@ -137,6 +137,28 @@ test_that("decompress_gzip_file handles valid and malformed inputs", {
   )
   expect_false(file.exists(mid_dest))
   expect_identical(list.files(tmp_dir, pattern = "^\\.tmp_gz_"), character(0))
+
+  # Read warning from gzfile() is escalated to an error
+  rb_state$calls <- 0L
+  warn_dest <- file.path(tmp_dir, "warn_err.mgf")
+  testthat::with_mocked_bindings(
+    readBin = function(...) {
+      rb_state$calls <- rb_state$calls + 1L
+      if (rb_state$calls == 2L) {
+        warning("simulated corrupt gzip stream")
+      }
+      orig_read_bin(...)
+    },
+    .package = "base",
+    {
+      expect_error(
+        decompress_fn(gz_path, dest = warn_dest),
+        "simulated corrupt gzip stream"
+      )
+    }
+  )
+  expect_false(file.exists(warn_dest))
+  expect_identical(list.files(tmp_dir, pattern = "^\\.tmp_gz_"), character(0))
 })
 
 test_that("extract_zip_member extracts single matching archive entry", {
@@ -276,6 +298,13 @@ test_that("read_prepared_tsv reads plain and gzipped TSVs cleanly", {
     read_tsv_fn(file.path(tmp_dir, "missing.tsv.gz")),
     "does not exist"
   )
+
+  # Ragged rows are rejected because fill = FALSE
+  ragged_tsv <- file.path(tmp_dir, "ragged.tsv.gz")
+  con_rag <- gzfile(ragged_tsv, "wt")
+  writeLines(c("a\tb\tc", "1\t2"), con_rag)
+  close(con_rag)
+  expect_error(read_tsv_fn(ragged_tsv))
 })
 
 test_that("export_library_rda validates inputs and writes RDA files", {
@@ -532,8 +561,46 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     ),
     "interim_prefix"
   )
+})
 
-  # Empty SOP and blank/NA structure_smiles rejected before writing
+test_that("export_library_rda rejects malformed SOP tables before writing", {
+  tmp_root <- tempfile("export_sop_test_")
+  exp_dir <- file.path(tmp_root, "interim", "spectra", "exp")
+  sop_dir <- file.path(tmp_root, "interim", "sop")
+  dir.create(exp_dir, recursive = TRUE)
+  dir.create(sop_dir, recursive = TRUE)
+  on.exit(unlink(tmp_root, recursive = TRUE), add = TRUE)
+
+  make_pol_df <- function(pol_charge, adduct_str) {
+    d <- data.frame(
+      compound_id = "C1",
+      name = "Test",
+      precursor_mz = 150.05,
+      adduct = adduct_str,
+      inchikey = "ryyvlzvuvijvgh-uhfffaoysa-n",
+      collision_energy = " 20 V ",
+      precursorCharge = pol_charge,
+      stringsAsFactors = FALSE
+    )
+    d$mz <- list(c(100.0, 150.05))
+    d$intensity <- list(c(50, 100))
+    d
+  }
+  saveRDS(
+    df_to_spectra(make_pol_df(1L, "[M+H]+")),
+    file.path(exp_dir, "multims2_pos.rds")
+  )
+  saveRDS(
+    df_to_spectra(make_pol_df(-1L, "[M-H]-")),
+    file.path(exp_dir, "multims2_neg.rds")
+  )
+  sop_df <- data.frame(
+    structure_smiles = "C",
+    structure_smiles_no_stereo = "C",
+    organism_name = NA_character_,
+    stringsAsFactors = FALSE
+  )
+
   for (bad_case in list(
     sop_df[0L, , drop = FALSE],
     data.frame(
@@ -582,6 +649,48 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     )
     expect_false(dir.exists(bv_out))
   }
+})
+
+test_that("export_library_rda rolls back atomically on staging/commit error", {
+  tmp_root <- tempfile("export_rb_test_")
+  exp_dir <- file.path(tmp_root, "interim", "spectra", "exp")
+  sop_dir <- file.path(tmp_root, "interim", "sop")
+  dir.create(exp_dir, recursive = TRUE)
+  dir.create(sop_dir, recursive = TRUE)
+  on.exit(unlink(tmp_root, recursive = TRUE), add = TRUE)
+
+  make_pol_df <- function(pol_charge, adduct_str) {
+    d <- data.frame(
+      compound_id = "C1",
+      name = "Test",
+      precursor_mz = 150.05,
+      adduct = adduct_str,
+      inchikey = "ryyvlzvuvijvgh-uhfffaoysa-n",
+      collision_energy = " 20 V ",
+      precursorCharge = pol_charge,
+      stringsAsFactors = FALSE
+    )
+    d$mz <- list(c(100.0, 150.05))
+    d$intensity <- list(c(50, 100))
+    d
+  }
+  saveRDS(
+    df_to_spectra(make_pol_df(1L, "[M+H]+")),
+    file.path(exp_dir, "multims2_pos.rds")
+  )
+  saveRDS(
+    df_to_spectra(make_pol_df(-1L, "[M-H]-")),
+    file.path(exp_dir, "multims2_neg.rds")
+  )
+  sop_df <- data.frame(
+    structure_smiles = "C",
+    structure_smiles_no_stereo = "C",
+    organism_name = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  con <- gzfile(file.path(sop_dir, "multims2_prepared.tsv.gz"), "wt")
+  utils::write.table(sop_df, con, sep = "\t", row.names = FALSE, quote = FALSE)
+  close(con)
 
   # Atomic rollback when neg fails after pos succeeds
   rb_dir <- file.path(tmp_root, "rollback_out")
@@ -627,28 +736,11 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     character(0)
   )
 
-  # save_named_object_rda rename failure
-  save_fn <- getFromNamespace("save_named_object_rda", "SpectRalLibRaRies")
-  testthat::with_mocked_bindings(
-    file.rename = function(from, to) FALSE,
-    .package = "base",
-    {
-      expect_error(
-        save_fn(list(a = 1), "obj", file.path(rb_dir, "x.rda"), "gzip"),
-        "Failed to write output file"
-      )
-    }
-  )
-
-  # Backup rename failure and commit rename failure (with rollback)
+  # Filename-pattern mocks for backup, commit, and rollback failures
   orig_rename <- base::file.rename
-  ren_state <- new.env(parent = emptyenv())
-  ren_state$calls <- 0L
   testthat::with_mocked_bindings(
     file.rename = function(from, to) {
-      ren_state$calls <- ren_state$calls + 1L
-      # Calls 1-3 are inside save_named_object_rda; call 4 is first backup
-      if (ren_state$calls == 4L) {
+      if (grepl("\\.bak_pos_", basename(to))) {
         return(FALSE)
       }
       orig_rename(from, to)
@@ -666,12 +758,12 @@ test_that("export_library_rda validates inputs and writes RDA files", {
     }
   )
 
-  ren_state$calls <- 0L
   testthat::with_mocked_bindings(
     file.rename = function(from, to) {
-      ren_state$calls <- ren_state$calls + 1L
-      # 1-3: staged saves, 4: bak pos, 5: move pos, 6: bak neg, 7: move neg fail
-      if (ren_state$calls == 7L) {
+      if (
+        grepl("^\\.tmp_neg_", basename(from)) &&
+          identical(basename(to), "multims2_neg.rda")
+      ) {
         return(FALSE)
       }
       orig_rename(from, to)
@@ -695,14 +787,58 @@ test_that("export_library_rda validates inputs and writes RDA files", {
   )
   expect_identical(restored_pos, orig_pos)
 
+  # Partial target is unlinked before restore; failed restore warns & keeps bak
+  expect_warning(
+    testthat::with_mocked_bindings(
+      file.rename = function(from, to) {
+        if (
+          grepl("^\\.tmp_neg_", basename(from)) &&
+            identical(basename(to), "multims2_neg.rda")
+        ) {
+          writeLines("partial", file.path(rb_dir, "multims2_pos.rda"))
+          return(FALSE)
+        }
+        if (
+          grepl("\\.bak_pos_", basename(from)) &&
+            identical(basename(to), "multims2_pos.rda")
+        ) {
+          return(FALSE)
+        }
+        orig_rename(from, to)
+      },
+      .package = "base",
+      {
+        expect_error(
+          export_library_rda(
+            "multims2",
+            interim_dir = file.path(tmp_root, "interim"),
+            out_dir = rb_dir
+          ),
+          "Failed to move output file"
+        )
+      }
+    ),
+    "Backup preserved on disk"
+  )
+  expect_false(file.exists(file.path(rb_dir, "multims2_pos.rda")))
+  kept_baks <- list.files(
+    rb_dir,
+    pattern = "^\\.bak_pos_",
+    all.files = TRUE,
+    full.names = TRUE
+  )
+  expect_length(kept_baks, 1L)
+  expect_identical(
+    readBin(kept_baks[[1L]], "raw", n = file.info(kept_baks[[1L]])$size),
+    orig_pos
+  )
+  unlink(kept_baks)
+
   # Fresh dir commit failure unlinks created pos file
   fresh_fail <- file.path(tmp_root, "fresh_fail")
-  ren_state$calls <- 0L
   testthat::with_mocked_bindings(
     file.rename = function(from, to) {
-      ren_state$calls <- ren_state$calls + 1L
-      # 1-3: staged saves, 4: move pos, 5: move neg fails
-      if (ren_state$calls == 5L) {
+      if (identical(basename(to), "multims2_neg.rda")) {
         return(FALSE)
       }
       orig_rename(from, to)
@@ -742,11 +878,6 @@ test_that("prepare_spectral_library validates arguments upfront", {
     ),
     "does not exist"
   )
-  cfg_logger <- getFromNamespace(
-    "configure_library_logger",
-    "SpectRalLibRaRies"
-  )
-  expect_null(cfg_logger(NULL))
 })
 
 test_that("prepare_spectral_library handles mocked sources and logger", {
@@ -1021,11 +1152,18 @@ test_that("prepare_spectral_library validates config and restores logger", {
   )
   expect_false(dir.exists(untouched_auto_dir))
   expect_identical(logger::log_appender(), before_app)
+})
 
-  # Pattern validation, slash trimming, and unsupported mode/archive checks
+test_that("download_library_sources validates mode, archive, and patterns", {
+  tmp_root <- tempfile("dl_val_")
+  dir.create(tmp_root, recursive = TRUE)
+  on.exit(unlink(tmp_root, recursive = TRUE), add = TRUE)
+
   dl_fn <- getFromNamespace("download_library_sources", "SpectRalLibRaRies")
   spec_fn <- getFromNamespace("get_library_spec", "SpectRalLibRaRies")
   gnps_spec <- spec_fn("gnps")
+  mb_spec <- spec_fn("massbank")
+
   expect_error(
     dl_fn(gnps_spec, list(doi = "10.1/x", patterns = list(" ")), tmp_root),
     "Invalid file patterns"
@@ -1039,6 +1177,21 @@ test_that("prepare_spectral_library validates config and restores logger", {
     "Duplicate destination filename"
   )
 
+  dl_called <- new.env(parent = emptyenv())
+  dl_called$count <- 0L
+  testthat::local_mocked_bindings(
+    get_file = function(url, export) {
+      dl_called$count <- dl_called$count + 1L
+      writeLines("NAME: T", export)
+      invisible(export)
+    },
+    get_last_version_from_zenodo = function(doi, pattern, path) {
+      dl_called$count <- dl_called$count + 1L
+      invisible(path)
+    },
+    .package = "tima"
+  )
+
   bad_mode_spec <- gnps_spec
   bad_mode_spec$download_mode <- "ftp"
   expect_error(
@@ -1049,8 +1202,36 @@ test_that("prepare_spectral_library validates config and restores logger", {
     ),
     "Unsupported download_mode"
   )
+  expect_identical(dl_called$count, 0L)
 
-  mb_spec <- spec_fn("massbank")
+  bad_arc_spec <- mb_spec
+  bad_arc_spec$archive_type <- "tar"
+  expect_error(
+    dl_fn(
+      bad_arc_spec,
+      list(
+        url = "https://example.org",
+        version = "v1",
+        patterns = list("a.tar")
+      ),
+      tmp_root
+    ),
+    "Unsupported archive_type"
+  )
+  expect_identical(dl_called$count, 0L)
+
+  bad_zip_spec <- spec_fn("multims2")
+  bad_zip_spec$zip_member_pattern <- NA_character_
+  expect_error(
+    dl_fn(
+      bad_zip_spec,
+      list(doi = "10.1/x", patterns = list("a.zip")),
+      tmp_root
+    ),
+    "Missing zip_member_pattern"
+  )
+  expect_identical(dl_called$count, 0L)
+
   url_state <- new.env(parent = emptyenv())
   testthat::with_mocked_bindings(
     get_file = function(url, export) {
@@ -1067,32 +1248,11 @@ test_that("prepare_spectral_library validates config and restores logger", {
           version = "/2025.10/",
           patterns = list("/file.msp")
         ),
-        file.path(tmp_root, "src_err")
+        tmp_root
       )
     }
   )
   expect_identical(url_state$url, "https://example.org/2025.10/file.msp")
-
-  bad_arc_spec <- mb_spec
-  bad_arc_spec$archive_type <- "tar"
-  testthat::with_mocked_bindings(
-    get_file = function(url, export) invisible(export),
-    .package = "tima",
-    {
-      expect_error(
-        dl_fn(
-          bad_arc_spec,
-          list(
-            url = "https://example.org",
-            version = "v1",
-            patterns = list("a.tar")
-          ),
-          tmp_root
-        ),
-        "Unsupported archive_type"
-      )
-    }
-  )
 })
 
 test_that("library_provenance covers every registry prefix", {
@@ -1213,4 +1373,50 @@ test_that("library_provenance falls back to the source tree and custom files", {
   )
   fallback <- library_provenance()
   expect_identical(fallback$upstream_version, "v1")
+})
+
+test_that("data-raw/generate_all.R matches dataset_prefix and skips NA", {
+  script_path <- testthat::test_path("..", "..", "data-raw", "generate_all.R")
+  skip_if_not(file.exists(script_path), "data-raw/generate_all.R not available")
+  script_path <- normalizePath(script_path, mustWork = TRUE)
+
+  work_dir <- tempfile("gen_all_test_")
+  dir.create(work_dir)
+  on.exit(unlink(work_dir, recursive = TRUE), add = TRUE)
+  old_wd <- getwd()
+  on.exit(setwd(old_wd), add = TRUE)
+  setwd(work_dir)
+
+  calls <- new.env(parent = emptyenv())
+  calls$exported <- list()
+  calls$msgs <- character()
+  testthat::local_mocked_bindings(
+    export_library_rda = function(library, interim_prefix = NULL, ...) {
+      calls$exported[[library]] <- interim_prefix
+      invisible(character(0))
+    },
+    .package = "SpectRalLibRaRies"
+  )
+
+  withCallingHandlers(
+    source(script_path, local = new.env(parent = globalenv())),
+    message = function(m) {
+      calls$msgs <- c(calls$msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+
+  prov <- library_provenance()
+  reg <- library_registry()
+  expected_ids <- reg$id[
+    match(
+      prov$dataset_prefix[!is.na(prov$interim_prefix)],
+      reg$dataset_prefix
+    )
+  ]
+  expect_setequal(names(calls$exported), expected_ids)
+  expect_false("isdbwikidata" %in% names(calls$exported))
+  expect_true(any(grepl("Skipping library.*isdbwikidata", calls$msgs)))
+  expect_identical(calls$exported[["gnps"]], "gnps_11566051")
+  expect_identical(calls$exported[["massbank"]], "massbank_202510")
 })

@@ -14,7 +14,7 @@ Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 data(isdbnormansusdat_pos)
 }
 \description{
-Harmonized MS/MS metadata and peak list columns from ISDB NormanSusDat
+MS/MS metadata and peak list columns from ISDB NormanSusDat
 (positive polarity).
 }
 \examples{

@@ -14,7 +14,7 @@ Same 38-column \code{data.frame} schema as \link{gnps_pos}.
 data(gnps_neg)
 }
 \description{
-Harmonized MS/MS metadata and peak list columns from the Global Natural
+MS/MS metadata and peak list columns from the Global Natural
 Products Social Molecular Networking (GNPS) database (negative polarity).
 }
 \examples{

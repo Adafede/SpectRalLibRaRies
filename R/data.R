@@ -1,7 +1,10 @@
 #' GNPS Spectral Library - Positive Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from the Global Natural
-#' Products Social Molecular Networking (GNPS) database (positive polarity).
+#' MS/MS metadata and peak list columns from the Global Natural Products Social
+#' Molecular Networking (GNPS) database (positive polarity). Shipped spectral
+#' tables are stored as raw exported tables; pass `harmonize = TRUE` to
+#' [load_spectral_library()] (or call [harmonize_spectra_df()]) to normalize
+#' metadata, polarity, and charge.
 #'
 #' @name gnps_pos
 #' @docType data
@@ -25,8 +28,13 @@
 #'   \item{inchi, inchi_no_stereo, name}{Character InChI strings and compound
 #'     name.}
 #'   \item{precursor_mz}{Numeric precursor m/z.}
-#'   \item{spectrum_id, splash, synonyms, library}{Character or list spectrum
-#'     identifier, SPLASH, synonyms, and source library name.}
+#'   \item{spectrum_id, splash, library}{Character spectrum identifier, SPLASH,
+#'     and source library name.}
+#'   \item{synonyms}{Character vector or list column of synonyms (some upstream
+#'     libraries such as MassBank store list entries). Use
+#'     `collapse_synonyms = TRUE` with `harmonize = TRUE` in
+#'     [load_spectral_library()] or [harmonize_spectra_df()] to collapse list
+#'     values to semicolon-delimited character strings (`"; "` separator).}
 #'   \item{smiles, inchikey, molecular_formula, exact_mass}{Standardized
 #'     structure metadata from `tima`.}
 #'   \item{smiles_no_stereo, xlogp}{Flat SMILES and computed XLogP.}
@@ -47,7 +55,7 @@ NULL
 
 #' GNPS Spectral Library - Negative Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from the Global Natural
+#' MS/MS metadata and peak list columns from the Global Natural
 #' Products Social Molecular Networking (GNPS) database (negative polarity).
 #'
 #' @name gnps_neg
@@ -68,7 +76,7 @@ NULL
 
 #' MassBank Spectral Library - Positive Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from MassBank (positive
+#' MS/MS metadata and peak list columns from MassBank (positive
 #' polarity).
 #'
 #' @name massbank_pos
@@ -90,7 +98,7 @@ NULL
 
 #' MassBank Spectral Library - Negative Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from MassBank (negative
+#' MS/MS metadata and peak list columns from MassBank (negative
 #' polarity).
 #'
 #' @name massbank_neg
@@ -112,7 +120,7 @@ NULL
 
 #' Merlin Spectral Library - Positive Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from the Merlin library
+#' MS/MS metadata and peak list columns from the Merlin library
 #' (positive polarity).
 #'
 #' @name merlin_pos
@@ -133,7 +141,7 @@ NULL
 
 #' Merlin Spectral Library - Negative Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from the Merlin library
+#' MS/MS metadata and peak list columns from the Merlin library
 #' (negative polarity).
 #'
 #' @name merlin_neg
@@ -154,7 +162,7 @@ NULL
 
 #' MultiMS2 Spectral Library - Positive Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from the MultiMS2 library
+#' MS/MS metadata and peak list columns from the MultiMS2 library
 #' (positive polarity).
 #'
 #' @name multims2_pos
@@ -175,7 +183,7 @@ NULL
 
 #' MultiMS2 Spectral Library - Negative Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from the MultiMS2 library
+#' MS/MS metadata and peak list columns from the MultiMS2 library
 #' (negative polarity).
 #'
 #' @name multims2_neg
@@ -196,7 +204,7 @@ NULL
 
 #' Enveda-180 Spectral Library - Positive Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from Enveda-180 (positive
+#' MS/MS metadata and peak list columns from Enveda-180 (positive
 #' polarity).
 #'
 #' @name enveda180_pos
@@ -217,7 +225,7 @@ NULL
 
 #' Enveda-180 Spectral Library - Negative Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from Enveda-180 (negative
+#' MS/MS metadata and peak list columns from Enveda-180 (negative
 #' polarity).
 #'
 #' @name enveda180_neg
@@ -238,7 +246,7 @@ NULL
 
 #' ISDB NormanSusDat Spectral Library - Positive Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from ISDB NormanSusDat
+#' MS/MS metadata and peak list columns from ISDB NormanSusDat
 #' (positive polarity).
 #'
 #' @name isdbnormansusdat_pos
@@ -259,7 +267,7 @@ NULL
 
 #' ISDB NormanSusDat Spectral Library - Negative Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from ISDB NormanSusDat
+#' MS/MS metadata and peak list columns from ISDB NormanSusDat
 #' (negative polarity).
 #'
 #' @name isdbnormansusdat_neg
@@ -280,7 +288,7 @@ NULL
 
 #' ISDB Wikidata Spectral Library - Positive Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from ISDB Wikidata (positive
+#' MS/MS metadata and peak list columns from ISDB Wikidata (positive
 #' polarity).
 #'
 #' @name isdbwikidata_pos
@@ -290,7 +298,8 @@ NULL
 #'
 #' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
-#' @source \doi{10.5281/zenodo.5607185}
+#' @source Concept DOI \doi{10.5281/zenodo.5607185} (resolves to the latest
+#'   record; the specific record used for the shipped dataset is not recorded).
 #'
 #' @examples
 #' \donttest{
@@ -301,7 +310,7 @@ NULL
 
 #' ISDB Wikidata Spectral Library - Negative Polarity
 #'
-#' Harmonized MS/MS metadata and peak list columns from ISDB Wikidata (negative
+#' MS/MS metadata and peak list columns from ISDB Wikidata (negative
 #' polarity).
 #'
 #' @name isdbwikidata_neg
@@ -311,7 +320,8 @@ NULL
 #'
 #' @format Same 38-column `data.frame` schema as [gnps_pos].
 #'
-#' @source \doi{10.5281/zenodo.5607185}
+#' @source Concept DOI \doi{10.5281/zenodo.5607185} (resolves to the latest
+#'   record; the specific record used for the shipped dataset is not recorded).
 #'
 #' @examples
 #' \donttest{
@@ -463,7 +473,8 @@ NULL
 #'
 #' @format Same 3-column `data.frame` schema as [gnps_prepared].
 #'
-#' @source \doi{10.5281/zenodo.5607185}
+#' @source Concept DOI \doi{10.5281/zenodo.5607185} (resolves to the latest
+#'   record; the specific record used for the shipped dataset is not recorded).
 #'
 #' @examples
 #' \donttest{

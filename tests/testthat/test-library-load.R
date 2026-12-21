@@ -287,4 +287,15 @@ test_that("load_dataset_object returns object or errors if missing", {
     .package = "utils"
   )
   expect_identical(load_obj("mocked_dataset"), expected_df)
+
+  # Only 'not found' warnings are muffled; other warnings propagate
+  testthat::local_mocked_bindings(
+    data = function(list, package, envir) {
+      warning("unrelated data warning")
+      assign(list, expected_df, envir = envir)
+      invisible(list)
+    },
+    .package = "utils"
+  )
+  expect_warning(load_obj("mocked_dataset"), "unrelated data warning")
 })

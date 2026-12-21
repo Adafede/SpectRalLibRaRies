@@ -1,3 +1,5 @@
+
+
 <!-- README.md is generated from README.qmd. Please edit that file -->
 
 # SpectRalLibRaRies
@@ -8,9 +10,9 @@
 experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 <!-- badges: end -->
 
-`SpectRalLibRaRies` distributes harmonized MS/MS spectral libraries from seven
-public databases as portable base `data.frame` objects compatible with the
-*Spectra* package (`RforMassSpectrometry`).
+`SpectRalLibRaRies` distributes harmonized MS/MS spectral libraries from
+seven public databases as portable base `data.frame` objects compatible
+with the *Spectra* package (`RforMassSpectrometry`).
 
 Related repositories:
 <https://github.com/taxonomicallyinformedannotation/tima-isdb-pos> and
@@ -18,17 +20,18 @@ Related repositories:
 
 ## Installation
 
-Shipped `.rda` datasets (~2.8 GB compressed) are stored using Git LFS. When
-cloning from source, install Git LFS and initialize it (`git lfs install`)
-before fetching the repository, then install the R package:
+Shipped `.rda` datasets (~2.8 GB compressed) are stored using Git LFS.
+When cloning from source, install Git LFS and initialize it
+(`git lfs install`) before fetching the repository, then install the R
+package:
 
-```r
+``` r
 remotes::install_github("Adafede/SpectRalLibRaRies")
 ```
 
 ## Quick Start
 
-```r
+``` r
 library(SpectRalLibRaRies)
 
 sp <- load_spectral_library(
@@ -42,33 +45,45 @@ prep <- load_prepared_structures("multims2")
 
 ## Shipped Datasets and Helpers
 
-Each library listed in `library_registry()` is provided in three datasets:
+Each library listed in `library_registry()` is provided in three
+datasets:
 
-- `<prefix>_pos`: positive-polarity MS/MS spectra (38 columns, with `mz` and
-  `intensity` list columns)
-- `<prefix>_neg`: negative-polarity MS/MS spectra (38 columns, with `mz` and
-  `intensity` list columns)
+- `<prefix>_pos`: positive-polarity MS/MS spectra (38 columns, with `mz`
+  and `intensity` list columns; `synonyms` may be a list column in raw
+  datasets)
+- `<prefix>_neg`: negative-polarity MS/MS spectra (38 columns, with `mz`
+  and `intensity` list columns; `synonyms` may be a list column in raw
+  datasets)
 - `<prefix>_prepared`: distinct standardized structures (3 columns:
   `structure_smiles`, `structure_smiles_no_stereo`, `organism_name`)
 
-Supported prefixes: `enveda180`, `gnps`, `massbank`, `merlin`, `multims2`,
-`isdbnormansusdat`, and `isdbwikidata`.
+Shipped spectral datasets are loaded without harmonization by default
+(`load_spectral_library()` keeps `harmonize = FALSE`,
+`validate = FALSE`, and `collapse_synonyms = FALSE`). Pass
+`harmonize = TRUE` to normalize metadata, polarity, and charge, and
+`collapse_synonyms = TRUE` to collapse list-column `synonyms` into
+semicolon-delimited strings. Note that the ISDB-Wikidata DOI
+(`10.5281/zenodo.5607185`) is a concept DOI; the specific record used
+for the shipped dataset is not recorded.
+
+Supported prefixes: `enveda180`, `gnps`, `massbank`, `merlin`,
+`multims2`, `isdbnormansusdat`, and `isdbwikidata`.
 
 Core helper functions:
 
 - `load_spectral_library()` / `load_prepared_structures()`: load shipped
-  polarity libraries (as `data.frame` or `Spectra`, with optional harmonization
-  and validation) and prepared structure tables
-- `df_to_spectra()` / `spectra_to_df()`: convert between portable `data.frame`
-  tables and `Spectra` objects (`MsBackendMemory`)
-- `validate_spectra_df()` / `harmonize_spectra_df()`: validate peak/metadata
-  invariants and normalize metadata fields
-- `library_registry()` / `read_library_paths()`: inspect supported libraries and
-  upstream source configuration (`inst/paths.yaml`)
-- `library_provenance()`: upstream version and interim build behind each shipped
-  dataset (`inst/extdata/provenance.csv`)
-- `prepare_spectral_library()` / `export_library_rda()`: download, prepare via
-  `tima`, and export `.rda` datasets
+  polarity libraries (as `data.frame` or `Spectra`, with optional
+  harmonization and validation) and prepared structure tables
+- `df_to_spectra()` / `spectra_to_df()`: convert between portable
+  `data.frame` tables and `Spectra` objects (`MsBackendMemory`)
+- `validate_spectra_df()` / `harmonize_spectra_df()`: validate
+  peak/metadata invariants and normalize metadata fields
+- `library_registry()` / `read_library_paths()`: inspect supported
+  libraries and upstream source configuration (`inst/paths.yaml`)
+- `library_provenance()`: upstream version and interim build behind each
+  shipped dataset (`inst/extdata/provenance.csv`)
+- `prepare_spectral_library()` / `export_library_rda()`: download,
+  prepare via `tima`, and export `.rda` datasets
 
 ## Main Citations
 
@@ -91,18 +106,18 @@ Core helper functions:
 
 ## Additional software credits
 
-  | Package     | Version     | Citation                                                    |
-  | :---        | :---        | :---                                                        |
-  | base        | 4.6.2       | R Core Team (2026)                                          |
-  | BiocManager | 1.30.27     | Morgan and Ramos (2025)                                     |
-  | BiocVersion | 3.23.1      | Morgan (2025)                                               |
-  | knitr       | 1.52        | Xie (2014); Xie (2015); Xie (2026)                          |
-  | logger      | 0.4.3       | Daróczi and Wickham (2026)                                  |
-  | rmarkdown   | 2.32        | Xie et al. (2018); Xie et al. (2020); Allaire et al. (2026) |
-  | Spectra     | 1.22.2      | Rainer et al. (2022)                                        |
-  | testthat    | 3.3.2       | Wickham (2011)                                              |
-  | tima        | 2.13.0.9000 | Rutz et al. (2019); Rutz and Allard (2026)                  |
-  | yaml        | 2.3.12      | Stephens and Simonov (2025)                                 |
+| Package | Version | Citation |
+|:---|:---|:---|
+| base | 4.6.2 | R Core Team (2026) |
+| BiocManager | 1.30.27 | Morgan and Ramos (2025) |
+| BiocVersion | 3.23.1 | Morgan (2025) |
+| knitr | 1.52 | Xie (2014); Xie (2015); Xie (2026) |
+| logger | 0.4.3 | Daróczi and Wickham (2026) |
+| rmarkdown | 2.32 | Xie et al. (2018); Xie et al. (2020); Allaire et al. (2026) |
+| Spectra | 1.22.2 | Rainer et al. (2022) |
+| testthat | 3.3.2 | Wickham (2011) |
+| tima | 2.13.0.9000 | Rutz et al. (2019); Rutz and Allard (2026) |
+| yaml | 2.3.12 | Stephens and Simonov (2025) |
 
 <div id="refs" class="references csl-bib-body hanging-indent">
 

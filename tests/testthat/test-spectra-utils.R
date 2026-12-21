@@ -541,7 +541,10 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
     harmonize_spectra_df(syn_num_df, collapse_synonyms = TRUE)$synonyms,
     c(10L, 20L)
   )
+})
 
+test_that("harmonize_spectra_df validates charge and NULL-polarity inputs", {
+  raw_df <- make_valid_spectra_df()
   pol_null_ok <- raw_df
   pol_null_ok$polarity <- c(1L, 1L)
   pol_null_ok$precursorCharge <- c(1L, 2L)
@@ -564,17 +567,29 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
     "Column 'precursorCharge' must be numeric"
   )
 
+  # All-NA non-logical precursorCharge is rejected on both paths
+  all_na_chr_chg <- raw_df
+  all_na_chr_chg$precursorCharge <- c(NA_character_, NA_character_)
+  expect_error(
+    harmonize_spectra_df(all_na_chr_chg, polarity = "pos"),
+    "Column 'precursorCharge' must be numeric"
+  )
+  expect_error(
+    harmonize_spectra_df(all_na_chr_chg, polarity = NULL),
+    "Column 'precursorCharge' must be numeric"
+  )
+
   zero_chg <- raw_df
   zero_chg$precursorCharge <- c(0L, 1L)
   expect_error(
     harmonize_spectra_df(zero_chg, polarity = "pos"),
-    "positive charges"
+    "finite non-zero 32-bit integers"
   )
   zero_chg_neg <- raw_df
   zero_chg_neg$precursorCharge <- c(0L, -1L)
   expect_error(
     harmonize_spectra_df(zero_chg_neg, polarity = "neg"),
-    "negative charges"
+    "finite non-zero 32-bit integers"
   )
   expect_error(
     harmonize_spectra_df(
@@ -591,6 +606,23 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
     "finite non-zero 32-bit integers"
   )
 
+  # Non-NULL library overwrites dirty/non-character library column directly
+  dirty_lib <- raw_df
+  dirty_lib$library <- c(1L, 2L)
+  expect_identical(
+    harmonize_spectra_df(dirty_lib, library = " override ")$library,
+    c("override", "override")
+  )
+  chr_dirty_lib <- raw_df
+  chr_dirty_lib$library <- c(" old ", "NA")
+  expect_identical(
+    harmonize_spectra_df(chr_dirty_lib)$library,
+    c("old", NA_character_)
+  )
+})
+
+test_that("harmonize_spectra_df flattens mixed synonyms and checks bad chg", {
+  raw_df <- make_valid_spectra_df()
   # Mixed factor + character and nested lists in normalize_synonyms_list()
   syn_mixed_df <- raw_df
   syn_mixed_df$synonyms <- list(
@@ -648,7 +680,7 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
     bad_chg_df$precursorCharge <- c(bad_pos, 1)
     expect_error(
       harmonize_spectra_df(bad_chg_df, polarity = "pos"),
-      "positive charges"
+      "finite non-zero 32-bit integers"
     )
   }
   for (bad_neg in list(NaN, -0.5, -1.5, -1e12)) {
@@ -656,7 +688,7 @@ test_that("harmonize_spectra_df normalizes fields, synonyms, and polarity", {
     bad_chg_df$precursorCharge <- c(bad_neg, -1)
     expect_error(
       harmonize_spectra_df(bad_chg_df, polarity = "neg"),
-      "negative charges"
+      "finite non-zero 32-bit integers"
     )
   }
 })
@@ -716,6 +748,13 @@ test_that("validation guards reject malformed chunks, dims, dupes, and types", {
   expect_identical(
     validate_spectra_df(ok_camel_df, check_metadata = TRUE),
     ok_camel_df
+  )
+
+  disagree_camel_df <- df
+  disagree_camel_df$precursorMz <- df$precursor_mz + c(0.01, 0)
+  expect_error(
+    validate_spectra_df(disagree_camel_df, check_metadata = TRUE),
+    "disagree"
   )
 
   # validate_expected_polarity checks
@@ -781,7 +820,22 @@ test_that("harmonize_spectra_df handles pmz, inchikey, synonyms, polarity", {
   inf_pmz <- df
   inf_pmz$precursor_mz[1L] <- Inf
   inf_pmz$precursorMz[1L] <- Inf
-  expect_error(harmonize_spectra_df(inf_pmz), "disagree")
+  expect_error(harmonize_spectra_df(inf_pmz), "non-finite")
+
+  # Single-sided Inf / NaN rejected
+  only_snake_inf <- df[, setdiff(names(df), "precursorMz"), drop = FALSE]
+  only_snake_inf$precursor_mz[1L] <- Inf
+  expect_error(harmonize_spectra_df(only_snake_inf), "non-finite")
+
+  only_camel_nan <- df[, setdiff(names(df), "precursor_mz"), drop = FALSE]
+  only_camel_nan$precursorMz <- c(NaN, 181.0720)
+  expect_error(harmonize_spectra_df(only_camel_nan), "NaN or non-finite")
+
+  # Within-tolerance values canonicalized to identical doubles
+  tol_pmz <- df
+  tol_pmz$precursorMz <- df$precursor_mz + c(5e-7, -5e-7)
+  harm_tol <- harmonize_spectra_df(tol_pmz)
+  expect_identical(harm_tol$precursor_mz, harm_tol$precursorMz)
 
   # Independent inchikey_connectivity_layer when inchikey is absent
   no_ik_conn <- df[, setdiff(names(df), "inchikey"), drop = FALSE]
