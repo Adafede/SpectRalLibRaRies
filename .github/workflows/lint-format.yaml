@@ -28,7 +28,7 @@ jobs:
         uses: etiennebacher/setup-jarl@eabf7e572f2991d165059007531b9bbe2987e39c
 
       - name: Set up Tombi
-        uses: tombi-toml/setup-tombi@fa2edcc851695a50452fbb7b08101df1fb0a4893 # v1.12.3
+        uses: tombi-toml/setup-tombi@3a3091358dce30045a606a22c630fa570fafe840 # v1.12.4
 
       - name: Check Tombi lints
         run: tombi lint .
