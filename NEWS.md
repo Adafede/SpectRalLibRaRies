@@ -18,6 +18,12 @@
   values and normalized within tolerance in `harmonize_spectra_df()`,
   restricted all-`NA` `precursorCharge` coercion to logical columns, and
   enforced strict TSV row width (`fill = FALSE`) in prepared structure reads.
+- Unwrapped `AsIs` (`I(...)`) wrappers on `synonyms` columns and nested
+  elements during `harmonize_spectra_df(collapse_synonyms = TRUE)`, filled
+  all-`NA` logical `inchikey_connectivity_layer` columns from `inchikey`,
+  rejected nested `data.frame`s and row-mismatched peak list columns in
+  `validate_spectra_df()`, and rejected InChIKeys with trailing newlines in PCRE
+  validation.
 - Hardened `prepare_spectral_library()` and `export_library_rda()`: validated
   download mode, archive type, and zip member pattern before downloading; staged
   and freed the prepared table before reading polarity `.rds` files; removed

@@ -91,6 +91,17 @@ normalize_inchikey_columns <- function(cols) {
   if (
     "inchikey_connectivity_layer" %in%
       names(out) &&
+      is.logical(out$inchikey_connectivity_layer) &&
+      all(is.na(out$inchikey_connectivity_layer))
+  ) {
+    out$inchikey_connectivity_layer <- rep.int(
+      NA_character_,
+      length(out$inchikey_connectivity_layer)
+    )
+  }
+  if (
+    "inchikey_connectivity_layer" %in%
+      names(out) &&
       is.character(out$inchikey_connectivity_layer)
   ) {
     conn <- toupper(out$inchikey_connectivity_layer)
@@ -98,7 +109,7 @@ normalize_inchikey_columns <- function(cols) {
       ik <- out$inchikey
       cand <- which(is.na(conn) & !is.na(ik))
       if (length(cand) > 0L) {
-        ok_ik <- grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik[cand], perl = TRUE)
+        ok_ik <- grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]\\z", ik[cand], perl = TRUE)
         fill_idx <- cand[ok_ik]
         if (length(fill_idx) > 0L) {
           conn[fill_idx] <- substr(ik[fill_idx], 1L, 14L)
@@ -108,6 +119,14 @@ normalize_inchikey_columns <- function(cols) {
     out$inchikey_connectivity_layer <- conn
   }
   out
+}
+
+strip_asis <- function(v) {
+  if (inherits(v, "AsIs")) {
+    cl <- setdiff(class(v), "AsIs")
+    class(v) <- if (length(cl) == 0L) NULL else cl
+  }
+  v
 }
 
 normalize_synonyms_list <- function(x) {
@@ -120,11 +139,16 @@ normalize_synonyms_list <- function(x) {
   if (length(nz_idx) == 0L) {
     return(rep.int(NA_character_, n))
   }
-  is_plain_chr <- vapply(x[nz_idx], is.character, logical(1))
+  is_plain_chr <- vapply(
+    x[nz_idx],
+    function(el) is.character(el) && !is.object(el),
+    logical(1)
+  )
   if (all(is_plain_chr)) {
     flat <- unlist(x, use.names = FALSE)
   } else {
     flatten_chr <- function(el) {
+      el <- strip_asis(el)
       if (inherits(el, "List")) {
         el <- as.list(el)
       }
@@ -171,6 +195,7 @@ normalize_synonyms_list <- function(x) {
 }
 
 normalize_synonyms_column <- function(x) {
+  x <- strip_asis(x)
   if (inherits(x, "List")) {
     return(normalize_synonyms_list(as.list(x)))
   }
