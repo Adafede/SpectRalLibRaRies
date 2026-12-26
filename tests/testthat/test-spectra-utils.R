@@ -1073,3 +1073,41 @@ test_that("validate_spectra_df rejects nested data.frames and bad lengths", {
   class(df_bad_len) <- "data.frame"
   expect_error(validate_spectra_df(df_bad_len), "nrow\\(df\\)")
 })
+
+test_that("harmonize_spectra_df coerces all-NA logical char_cols", {
+  df_na <- data.frame(
+    precursor_mz = 195.0877,
+    precursorMz = 195.0877,
+    adduct = NA,
+    inchikey = NA,
+    collision_energy = NA,
+    name = NA,
+    smiles = NA,
+    synonyms = NA,
+    polarity = NA,
+    stringsAsFactors = FALSE
+  )
+  df_na$mz <- list(c(110.071, 138.066))
+  df_na$intensity <- list(c(40, 100))
+
+  expect_error(validate_spectra_df(df_na, check_metadata = TRUE), "inchikey")
+
+  harm <- harmonize_spectra_df(
+    df_na,
+    polarity = "pos",
+    library = "lib",
+    collapse_synonyms = TRUE
+  )
+  for (col in c(
+    "adduct",
+    "inchikey",
+    "collision_energy",
+    "name",
+    "smiles",
+    "synonyms"
+  )) {
+    expect_identical(harm[[col]], NA_character_, info = col)
+  }
+  expect_identical(harm$polarity, 1L)
+  expect_silent(validate_spectra_df(harm, check_metadata = TRUE))
+})

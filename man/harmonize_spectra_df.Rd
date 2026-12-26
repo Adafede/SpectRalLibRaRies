@@ -38,6 +38,12 @@ columns, synchronizes \code{precursor_mz} and \code{precursorMz}, uppercases
 optionally assigns standardized \code{polarity}, \code{precursorCharge}, \code{library},
 and collapsed \code{synonyms} values.
 }
+\details{
+All-\code{NA} \code{logical} columns on standard character metadata fields (and on
+\code{synonyms} when \code{collapse_synonyms = TRUE}) are coerced to \code{NA_character_}.
+Standalone \code{\link[=validate_spectra_df]{validate_spectra_df()}} with \code{check_metadata = TRUE} remains
+strict and requires character types directly.
+}
 \examples{
 df <- data.frame(
   adduct = " [M+H]+ ",

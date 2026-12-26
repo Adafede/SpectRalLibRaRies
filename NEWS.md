@@ -19,8 +19,11 @@
   restricted all-`NA` `precursorCharge` coercion to logical columns, and
   enforced strict TSV row width (`fill = FALSE`) in prepared structure reads.
 - Unwrapped `AsIs` (`I(...)`) wrappers on `synonyms` columns and nested
-  elements during `harmonize_spectra_df(collapse_synonyms = TRUE)`, filled
-  all-`NA` logical `inchikey_connectivity_layer` columns from `inchikey`,
+  elements during `harmonize_spectra_df(collapse_synonyms = TRUE)`, coerced
+  all-`NA` logical columns on standard character metadata fields (and
+  `synonyms` when `collapse_synonyms = TRUE`) to `NA_character_` while keeping
+  standalone `validate_spectra_df()` strict, filled missing
+  `inchikey_connectivity_layer` entries from `inchikey`,
   rejected nested `data.frame`s and row-mismatched peak list columns in
   `validate_spectra_df()`, and rejected InChIKeys with trailing newlines in PCRE
   validation.
