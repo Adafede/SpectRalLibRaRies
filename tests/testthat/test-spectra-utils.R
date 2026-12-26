@@ -978,3 +978,98 @@ test_that("harmonize_spectra_df normalizes NULL-polarity metadata", {
   expect_identical(harm_ws_null$polarity, c(1L, NA_integer_))
   expect_identical(harm_ws_null$precursorCharge, c(NA_integer_, NA_integer_))
 })
+
+test_that("harmonize_spectra_df unwraps AsIs synonyms and NA connectivity", {
+  df_asis <- data.frame(
+    precursor_mz = c(195.0877, 181.0720),
+    synonyms = I(list(
+      c(" 1,3,7-Trimethylxanthine ", "Guaranine", "NA"),
+      "1,3-DMX"
+    )),
+    mz = I(list(c(110.071, 138.066), c(124.051, 181.072))),
+    intensity = I(list(c(40, 100), c(100, 60)))
+  )
+  harm_asis <- harmonize_spectra_df(df_asis, collapse_synonyms = TRUE)
+  expect_identical(
+    harm_asis$synonyms,
+    c("1,3,7-Trimethylxanthine; Guaranine", "1,3-DMX")
+  )
+  expect_false(inherits(harm_asis$synonyms, "AsIs"))
+
+  df_nested <- data.frame(precursor_mz = c(195.0877, 181.0720))
+  df_nested$synonyms <- list(I(list(c("SynA", "SynB"))), "SynC")
+  df_nested$mz <- list(c(110.071, 138.066), c(124.051, 181.072))
+  df_nested$intensity <- list(c(40, 100), c(100, 60))
+  expect_identical(
+    harmonize_spectra_df(df_nested, collapse_synonyms = TRUE)$synonyms,
+    c("SynA; SynB", "SynC")
+  )
+
+  df_asis_chr <- df_nested
+  df_asis_chr$synonyms <- I(c(" Caf ", "NA"))
+  harm_asis_chr <- harmonize_spectra_df(df_asis_chr, collapse_synonyms = TRUE)
+  expect_identical(harm_asis_chr$synonyms, c("Caf", NA_character_))
+  expect_false(inherits(harm_asis_chr$synonyms, "AsIs"))
+
+  df_asis_posix <- df_nested
+  df_asis_posix$synonyms <- list(
+    I(as.POSIXlt("2025-01-02", tz = "UTC")),
+    "Ok"
+  )
+  expect_identical(
+    harmonize_spectra_df(df_asis_posix, collapse_synonyms = TRUE)$synonyms,
+    c("2025-01-02", "Ok")
+  )
+
+  df_conn_na <- data.frame(
+    precursor_mz = 195.0877,
+    adduct = "[M+H]+",
+    inchikey = "ryyvlzvuvijvgh-uhfffaoysa-n",
+    inchikey_connectivity_layer = NA,
+    collision_energy = "20 V",
+    polarity = 1L,
+    stringsAsFactors = FALSE
+  )
+  df_conn_na$mz <- list(c(110.071, 138.066))
+  df_conn_na$intensity <- list(c(40, 100))
+  harm_conn_na <- harmonize_spectra_df(df_conn_na, polarity = "pos")
+  expect_identical(harm_conn_na$inchikey_connectivity_layer, "RYYVLZVUVIJVGH")
+
+  df_conn_lgl <- df_conn_na
+  df_conn_lgl$inchikey_connectivity_layer <- TRUE
+  expect_identical(
+    harmonize_spectra_df(
+      df_conn_lgl,
+      polarity = "pos"
+    )$inchikey_connectivity_layer,
+    TRUE
+  )
+
+  df_ik_nl <- df_conn_na
+  df_ik_nl$inchikey <- "RYYVLZVUVIJVGH-UHFFFAOYSA-N\n"
+  df_ik_nl$inchikey_connectivity_layer <- NA_character_
+  expect_error(
+    validate_spectra_df(df_ik_nl, check_metadata = TRUE),
+    "inchikey"
+  )
+  ik_nl_direct <- getFromNamespace(
+    "normalize_inchikey_columns",
+    "SpectRalLibRaRies"
+  )(as.list(df_ik_nl))
+  expect_identical(ik_nl_direct$inchikey_connectivity_layer, NA_character_)
+})
+
+test_that("validate_spectra_df rejects nested data.frames and bad lengths", {
+  df_nested_pk <- data.frame(compound_id = c("C1", "C2", "C3"))
+  df_nested_pk$mz <- data.frame(p1 = c(100, 200, 300), p2 = c(150, 250, 350))
+  df_nested_pk$intensity <- data.frame(p1 = c(10, 20, 30), p2 = c(30, 40, 50))
+  expect_error(validate_spectra_df(df_nested_pk), "list column")
+  expect_error(df_to_spectra(df_nested_pk), "list column")
+
+  df_bad_len <- as.list(make_valid_spectra_df())
+  df_bad_len$mz <- list(c(110.071, 138.066))
+  df_bad_len$intensity <- list(c(40, 100))
+  attr(df_bad_len, "row.names") <- .set_row_names(2L)
+  class(df_bad_len) <- "data.frame"
+  expect_error(validate_spectra_df(df_bad_len), "nrow\\(df\\)")
+})

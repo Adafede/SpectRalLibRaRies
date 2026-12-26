@@ -35,7 +35,7 @@ validate_single_string <- function(x, name) {
 }
 
 validate_numeric_peaks <- function(col, col_name, chunk_size = 50000L) {
-  if (!is.list(col)) {
+  if (!is.list(col) || is.data.frame(col)) {
     stop("Column '", col_name, "' must be a list column.", call. = FALSE)
   }
   if (
@@ -191,7 +191,7 @@ validate_inchikey_column <- function(ik) {
   ik_valid <- ik[!is.na(ik)]
   if (
     length(ik_valid) > 0L &&
-      !all(grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]$", ik_valid, perl = TRUE))
+      !all(grepl("^[A-Z]{14}-[A-Z]{10}-[A-Z]\\z", ik_valid, perl = TRUE))
   ) {
     stop(
       "Non-NA values in 'inchikey' must match '^[A-Z]{14}-[A-Z]{10}-[A-Z]$'.",
@@ -380,6 +380,14 @@ validate_spectra_df <- function(df, check_metadata = FALSE) {
 
   validate_numeric_peaks(df$mz, "mz")
   validate_numeric_peaks(df$intensity, "intensity")
+
+  n_rows <- nrow(df)
+  if (length(df$mz) != n_rows || length(df$intensity) != n_rows) {
+    stop(
+      "Columns 'mz' and 'intensity' must have length equal to nrow(df).",
+      call. = FALSE
+    )
+  }
 
   if (
     !identical(
