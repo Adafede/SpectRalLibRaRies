@@ -91,17 +91,6 @@ normalize_inchikey_columns <- function(cols) {
   if (
     "inchikey_connectivity_layer" %in%
       names(out) &&
-      is.logical(out$inchikey_connectivity_layer) &&
-      all(is.na(out$inchikey_connectivity_layer))
-  ) {
-    out$inchikey_connectivity_layer <- rep.int(
-      NA_character_,
-      length(out$inchikey_connectivity_layer)
-    )
-  }
-  if (
-    "inchikey_connectivity_layer" %in%
-      names(out) &&
       is.character(out$inchikey_connectivity_layer)
   ) {
     conn <- toupper(out$inchikey_connectivity_layer)
@@ -196,6 +185,9 @@ normalize_synonyms_list <- function(x) {
 
 normalize_synonyms_column <- function(x) {
   x <- strip_asis(x)
+  if (is.logical(x) && all(is.na(x))) {
+    return(rep.int(NA_character_, length(x)))
+  }
   if (inherits(x, "List")) {
     return(normalize_synonyms_list(as.list(x)))
   }
@@ -296,6 +288,12 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
 #'   normalizes `synonyms` (including list columns such as from MassBank) into a
 #'   semicolon-delimited character vector (`"; "` separator).
 #'
+#' @details
+#' All-`NA` `logical` columns on standard character metadata fields (and on
+#' `synonyms` when `collapse_synonyms = TRUE`) are coerced to `NA_character_`.
+#' Standalone [validate_spectra_df()] with `check_metadata = TRUE` remains
+#' strict and requires character types directly.
+#'
 #' @return A harmonized base `data.frame` with updated metadata columns.
 #'
 #' @seealso [validate_spectra_df()], [load_spectral_library()]
@@ -351,6 +349,10 @@ harmonize_spectra_df <- function(
   for (nm in char_cols) {
     if (is.character(cols[[nm]])) {
       cols[[nm]] <- clean_character_metadata(cols[[nm]])
+    } else if (
+      nm != "polarity" && is.logical(cols[[nm]]) && all(is.na(cols[[nm]]))
+    ) {
+      cols[[nm]] <- rep.int(NA_character_, n_rows)
     }
   }
 
