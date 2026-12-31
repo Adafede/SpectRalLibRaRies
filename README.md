@@ -69,6 +69,22 @@ for the shipped dataset is not recorded.
 Supported prefixes: `enveda180`, `gnps`, `massbank`, `merlin`,
 `multims2`, `isdbnormansusdat`, and `isdbwikidata`.
 
+## Prebuilt `.tlib` Cache for `tima-rs`
+
+Versioned binary library caches for
+[`tima-rs`](https://github.com/zamboni-lab/tima-rs) (no R runtime
+required) are published on the [`tlib-v1` GitHub
+Release](https://github.com/Adafede/SpectRalLibRaRies/releases/tag/tlib-v1):
+
+- Full cache (`~3.0 GB`, `TSPC0001` zlib): `sop.tlib` (1,783,286
+  structures / 1,277,349 keys / 36,760 OTT organisms),
+  `spectra_pos.tlib` (2,826,908 spectra / 159,001,948 peaks),
+  `spectra_neg.tlib` (1,478,744 spectra / 86,286,517 peaks),
+  `xrefs.tsv.gz`, `ott_cache.tsv.gz`, and `manifest.json` (with SHA-256
+  digests).
+- Compact browser/CI preset (`44 MB`): `subset-5plants-tlib.tar.gz`
+  (genus-scoped subset for the 5-plant TIMA example).
+
 Core helper functions:
 
 - `load_spectral_library()` / `load_prepared_structures()`: load shipped
