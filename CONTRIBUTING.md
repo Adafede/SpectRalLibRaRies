@@ -63,16 +63,19 @@ Install into a temporary library (fast thanks to `data/datalist`) and test
 against the installed package:
 
 ```bash
-TMP_LIB=$(mktemp -d)
-R CMD INSTALL --no-multiarch -l "$TMP_LIB" .
-R_LIBS="$TMP_LIB" Rscript --vanilla -e 'testthat::test_local(load_package = "installed", stop_on_failure = TRUE)'
-rm -rf "$TMP_LIB"
+(
+  set -e
+  TMP_LIB=$(mktemp -d)
+  trap 'rm -rf "$TMP_LIB"' EXIT
+  R CMD INSTALL --no-multiarch -l "$TMP_LIB" .
+  R_LIBS="$TMP_LIB" Rscript --vanilla -e 'testthat::test_local(load_package = "installed", stop_on_failure = TRUE)'
+)
 ```
 
 By default, `test-datasets.R` validates the lightweight `multims2` datasets,
 `massbank_neg`, and all seven `*_prepared` datasets. To run the full 14-dataset
-corpus validation (streaming one dataset at a time), replace the test command
-above, before `$TMP_LIB` is removed, with:
+corpus validation (streaming one dataset at a time), replace the `Rscript` line
+above with:
 
 ```bash
 SPECTRAL_LIBRARIES_FULL_TESTS=true R_LIBS="$TMP_LIB" Rscript --vanilla -e 'testthat::test_local(load_package = "installed", stop_on_failure = TRUE)'
