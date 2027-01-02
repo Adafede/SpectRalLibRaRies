@@ -832,13 +832,13 @@ test_that("harmonize_spectra_df handles pmz, inchikey, synonyms, polarity", {
   expect_identical(harm$molecular_formula, c("C8H10N4O2", NA_character_))
   expect_identical(
     harm$inchikey_no_stereo,
-    c("RYYVLZVUVIJVGH-UHFFFAOYSA-N", NA_character_)
+    c("RYYVLZVUVIJVGH-UHFFFAOYSA-N", "ZFXYFBGIUFBOJW-N")
   )
 
   # sync_precursor_mz edge cases
   nan_pmz <- df
   nan_pmz$precursorMz[1L] <- NaN
-  expect_error(harmonize_spectra_df(nan_pmz), "must not contain NaN")
+  expect_error(harmonize_spectra_df(nan_pmz), "finite")
 
   diff_pmz <- df
   diff_pmz$precursorMz[1L] <- df$precursor_mz[1L] + 0.01
@@ -847,16 +847,16 @@ test_that("harmonize_spectra_df handles pmz, inchikey, synonyms, polarity", {
   inf_pmz <- df
   inf_pmz$precursor_mz[1L] <- Inf
   inf_pmz$precursorMz[1L] <- Inf
-  expect_error(harmonize_spectra_df(inf_pmz), "non-finite")
+  expect_error(harmonize_spectra_df(inf_pmz), "finite")
 
   # Single-sided Inf / NaN rejected
   only_snake_inf <- df[, setdiff(names(df), "precursorMz"), drop = FALSE]
   only_snake_inf$precursor_mz[1L] <- Inf
-  expect_error(harmonize_spectra_df(only_snake_inf), "non-finite")
+  expect_error(harmonize_spectra_df(only_snake_inf), "finite")
 
   only_camel_nan <- df[, setdiff(names(df), "precursor_mz"), drop = FALSE]
   only_camel_nan$precursorMz <- c(NaN, 181.0720)
-  expect_error(harmonize_spectra_df(only_camel_nan), "NaN or non-finite")
+  expect_error(harmonize_spectra_df(only_camel_nan), "finite")
 
   # Within-tolerance values canonicalized to identical doubles
   tol_pmz <- df
@@ -1378,7 +1378,6 @@ test_that("deduplicated whitespace cleaning and fast-path guards work", {
   val_num <- getFromNamespace("validate_numeric_column", "SpectRalLibRaRies")
   val_pol <- getFromNamespace("validate_polarity_column", "SpectRalLibRaRies")
   val_chg <- getFromNamespace("validate_charge_column", "SpectRalLibRaRies")
-  val_pmz <- getFromNamespace("validate_pmz_finite", "SpectRalLibRaRies")
   toupper_opt <- getFromNamespace("toupper_if_needed", "SpectRalLibRaRies")
   norm_chg <- getFromNamespace(
     "normalize_precursor_charge",
@@ -1415,7 +1414,6 @@ test_that("deduplicated whitespace cleaning and fast-path guards work", {
     val_num(c(1, Inf), "x", function(v) v > 0, "positive", min_bound = 0),
     "positive"
   )
-  expect_identical(val_pmz(numeric(0), "precursor_mz"), numeric(0))
 
   # validate_polarity_column integer branches (with and without NA)
   expect_identical(val_pol(c(-1L, 0L, 1L)), c(-1L, 0L, 1L))
@@ -1449,4 +1447,423 @@ test_that("deduplicated whitespace cleaning and fast-path guards work", {
   expect_identical(norm_chg(c(NA_integer_, 2L), TRUE, 1L), c(1L, 2L))
   expect_error(norm_chg(c(-1L, 2L), TRUE, 1L), "positive charges")
   expect_identical(norm_chg(c(NA_real_, -2), FALSE, -1L), c(-1L, -2L))
+})
+
+test_that("validate_spectra_df rejects unsorted mz, 2D/ragged cols, bad mass", {
+  df <- make_valid_spectra_df()
+  val_peaks <- getFromNamespace("validate_numeric_peaks", "SpectRalLibRaRies")
+
+  # Unsorted mz rejected; tied (non-decreasing) mz and unsorted intensity ok
+  unsorted <- df
+  unsorted$mz[[1L]] <- c(138.066, 110.071, 195.088)
+  expect_error(validate_spectra_df(unsorted), "non-decreasing order")
+  expect_error(df_to_spectra(unsorted), "non-decreasing order")
+  expect_error(
+    val_peaks(list(c(1, 2)), "mz", must_be_sorted = NA),
+    "must_be_sorted"
+  )
+
+  tied_ok <- df
+  tied_ok$mz[[1L]] <- c(110.071, 110.071, 195.088)
+  tied_ok$intensity[[1L]] <- c(100, 40, 80)
+  expect_identical(validate_spectra_df(tied_ok), tied_ok)
+
+  # 2D matrix metadata column and ragged metadata column rejected
+  mat_meta <- df
+  mat_meta$extra_mat <- matrix(1:4, nrow = 2L)
+  expect_error(
+    validate_spectra_df(mat_meta),
+    "1D vector or list of length nrow\\(df\\)"
+  )
+
+  ragged_meta <- as.list(df)
+  ragged_meta$compound_id <- "ONLY_ONE"
+  attr(ragged_meta, "row.names") <- .set_row_names(2L)
+  class(ragged_meta) <- "data.frame"
+  expect_error(
+    validate_spectra_df(ragged_meta),
+    "1D vector or list of length nrow\\(df\\)"
+  )
+
+  # exact_mass must be strictly positive and finite when present
+  em_ok <- df
+  em_ok$exact_mass <- c(194.0804, 180.0647)
+  expect_identical(validate_spectra_df(em_ok, check_metadata = TRUE), em_ok)
+  for (bad_em in list(c(0, 180), c(-1, 180), c(Inf, 180), c(NaN, 180))) {
+    em_bad <- df
+    em_bad$exact_mass <- bad_em
+    expect_error(
+      validate_spectra_df(em_bad, check_metadata = TRUE),
+      "exact_mass"
+    )
+  }
+  em_chr <- df
+  em_chr$exact_mass <- c("194", "180")
+  expect_error(
+    validate_spectra_df(em_chr, check_metadata = TRUE),
+    "Column 'exact_mass' must be numeric"
+  )
+})
+
+test_that("InChIKey sentinel '-', backfill, and layer checks work", {
+  df <- make_valid_spectra_df()
+  df$inchikey_connectivity_layer <- c("-", "ZFXYFBGIUFBOJW")
+  df$inchikey_no_stereo <- c("-", "ZFXYFBGIUFBOJW-N")
+  expect_error(
+    validate_spectra_df(df, check_metadata = TRUE),
+    "inchikey_connectivity_layer"
+  )
+
+  harm <- harmonize_spectra_df(df)
+  expect_identical(
+    harm$inchikey_connectivity_layer,
+    c("RYYVLZVUVIJVGH", "ZFXYFBGIUFBOJW")
+  )
+  expect_identical(
+    harm$inchikey_no_stereo,
+    c("RYYVLZVUVIJVGH-N", "ZFXYFBGIUFBOJW-N")
+  )
+  expect_identical(validate_spectra_df(harm, check_metadata = TRUE), harm)
+
+  # Full 27-char inchikey_no_stereo agreeing on layers 1 and 3 also passes
+  df_full_ns <- df
+  df_full_ns$inchikey_connectivity_layer <- c(
+    "RYYVLZVUVIJVGH",
+    "ZFXYFBGIUFBOJW"
+  )
+  df_full_ns$inchikey_no_stereo <- df$inchikey
+  expect_identical(
+    validate_spectra_df(df_full_ns, check_metadata = TRUE),
+    df_full_ns
+  )
+
+  # Sentinel '-' with missing inchikey stays NA_character_
+  df_na_ik <- df
+  df_na_ik$inchikey <- c(NA_character_, NA_character_)
+  df_na_ik$inchikey_connectivity_layer <- c("-", "-")
+  df_na_ik$inchikey_no_stereo <- c("-", "-")
+  harm_na_ik <- harmonize_spectra_df(df_na_ik)
+  expect_identical(
+    harm_na_ik$inchikey_connectivity_layer,
+    c(NA_character_, NA_character_)
+  )
+  expect_identical(
+    harm_na_ik$inchikey_no_stereo,
+    c(NA_character_, NA_character_)
+  )
+
+  # Cross-layer format and mismatch rejections
+  bad_conn_type <- df_full_ns
+  bad_conn_type$inchikey_connectivity_layer <- c(1, 2)
+  expect_error(
+    validate_spectra_df(bad_conn_type, check_metadata = TRUE),
+    "inchikey_connectivity_layer"
+  )
+  bad_conn_val <- df_full_ns
+  bad_conn_val$inchikey_connectivity_layer[1L] <- "WRONGCONNVALUE"
+  expect_error(
+    validate_spectra_df(bad_conn_val, check_metadata = TRUE),
+    "inchikey_connectivity_layer' and 'inchikey' disagree"
+  )
+
+  bad_ns_fmt <- df_full_ns
+  bad_ns_fmt$inchikey_no_stereo[1L] <- "-"
+  expect_error(
+    validate_spectra_df(bad_ns_fmt, check_metadata = TRUE),
+    "inchikey_no_stereo"
+  )
+  bad_ns_l1 <- df_full_ns
+  bad_ns_l1$inchikey_no_stereo[1L] <- "AAAAAAAAAAAAAA-N"
+  expect_error(
+    validate_spectra_df(bad_ns_l1, check_metadata = TRUE),
+    "inchikey_no_stereo' and 'inchikey' disagree"
+  )
+  bad_ns_l3 <- df_full_ns
+  bad_ns_l3$inchikey_no_stereo[1L] <- "RYYVLZVUVIJVGH-M"
+  expect_error(
+    validate_spectra_df(bad_ns_l3, check_metadata = TRUE),
+    "inchikey_no_stereo' and 'inchikey' disagree"
+  )
+
+  # All-NA logical precursor_mz / precursorMz coerced to NA_real_ in harmonize
+  df_lgl_pmz <- make_valid_spectra_df()
+  df_lgl_pmz$precursor_mz <- c(NA, NA)
+  df_lgl_pmz$precursorMz <- c(NA, NA)
+  harm_lgl_pmz <- harmonize_spectra_df(df_lgl_pmz)
+  expect_identical(harm_lgl_pmz$precursor_mz, c(NA_real_, NA_real_))
+  expect_identical(harm_lgl_pmz$precursorMz, c(NA_real_, NA_real_))
+})
+
+test_that("adduct charge parsing, check_chemistry, and multicharge fill work", {
+  parse_ad <- getFromNamespace("parse_adduct_charge", "SpectRalLibRaRies")
+  expect_identical(parse_ad(character(0)), integer(0))
+  expect_identical(
+    parse_ad(c(NA_character_, NA_character_)),
+    c(NA_integer_, NA_integer_)
+  )
+  expect_identical(
+    parse_ad(c(
+      "[M+H]+",
+      "[M-H]-",
+      "[M+2H]2+",
+      "[M+2H]+2",
+      "[M+2H]++",
+      "[M-2H]2-",
+      "[M-2H]-2",
+      "[M-2H]--",
+      "[M+3H]3+",
+      "[M-3H]3-",
+      " [M+3H]+3 ",
+      "[M+H]0+",
+      "[M+H]999999999999+",
+      "[M+H]+-",
+      "M+H+",
+      "[M+H]",
+      "-",
+      NA_character_
+    )),
+    c(
+      1L,
+      -1L,
+      2L,
+      2L,
+      2L,
+      -2L,
+      -2L,
+      -2L,
+      3L,
+      -3L,
+      3L,
+      NA_integer_,
+      NA_integer_,
+      NA_integer_,
+      NA_integer_,
+      NA_integer_,
+      NA_integer_,
+      NA_integer_
+    )
+  )
+
+  df <- make_valid_spectra_df()
+  expect_error(validate_spectra_df(df, check_chemistry = NA), "check_chemistry")
+  expect_identical(
+    validate_spectra_df(df, check_metadata = TRUE, check_chemistry = TRUE),
+    df
+  )
+
+  df_multi_ok <- df
+  df_multi_ok$adduct <- c("[M+2H]2+", "[M+2H]++")
+  df_multi_ok$precursorCharge <- c(2L, 2L)
+  expect_identical(
+    validate_spectra_df(
+      df_multi_ok,
+      check_metadata = TRUE,
+      check_chemistry = TRUE
+    ),
+    df_multi_ok
+  )
+
+  df_inv_pol <- df
+  df_inv_pol$adduct <- c("[M-H]-", "[M+H]+")
+  expect_identical(
+    validate_spectra_df(df_inv_pol, check_metadata = TRUE),
+    df_inv_pol
+  )
+  expect_error(
+    validate_spectra_df(
+      df_inv_pol,
+      check_metadata = TRUE,
+      check_chemistry = TRUE
+    ),
+    "adduct' and 'polarity"
+  )
+
+  df_bad_mult <- df
+  df_bad_mult$adduct <- c("[M+2H]2+", "[M+H]+")
+  expect_error(
+    validate_spectra_df(
+      df_bad_mult,
+      check_metadata = TRUE,
+      check_chemistry = TRUE
+    ),
+    "adduct' and 'precursorCharge"
+  )
+
+  # check_metadata = FALSE with check_chemistry = TRUE
+  no_ad <- df[, setdiff(names(df), "adduct"), drop = FALSE]
+  expect_identical(
+    validate_spectra_df(no_ad, check_metadata = FALSE, check_chemistry = TRUE),
+    no_ad
+  )
+  min_chem_bad <- df[, c(
+    "mz",
+    "intensity",
+    "adduct",
+    "polarity",
+    "precursorCharge"
+  )]
+  min_chem_bad$adduct <- c("[M-2H]-2", "[M+H]+")
+  expect_error(
+    validate_spectra_df(min_chem_bad, check_chemistry = TRUE),
+    "adduct' and 'polarity"
+  )
+  min_chem_chg <- df[, c(
+    "mz",
+    "intensity",
+    "adduct",
+    "polarity",
+    "precursorCharge"
+  )]
+  min_chem_chg$adduct <- c("[M+2H]2+", "[M+H]+")
+  expect_error(
+    validate_spectra_df(min_chem_chg, check_chemistry = TRUE),
+    "adduct' and 'precursorCharge"
+  )
+
+  # Multicharge backfill in harmonize_spectra_df()
+  mc_scalar_na <- df
+  mc_scalar_na$adduct <- c(NA_character_, NA_character_)
+  mc_scalar_na$precursorCharge <- c(NA, NA)
+  expect_identical(
+    harmonize_spectra_df(mc_scalar_na, polarity = "pos")$precursorCharge,
+    c(1L, 1L)
+  )
+  mc_pos <- df[c(1L, 1L, 1L, 2L), , drop = FALSE]
+  rownames(mc_pos) <- NULL
+  mc_pos$adduct <- c("[M+2H]2+", "[M+3H]+++", "[M-H]-", "[M+2H]2+")
+  mc_pos$precursorCharge <- c(NA_integer_, NA_integer_, NA_integer_, 1L)
+  harm_mc_pos <- harmonize_spectra_df(mc_pos, polarity = "pos")
+  expect_identical(harm_mc_pos$precursorCharge, c(2L, 3L, 1L, 1L))
+
+  mc_neg <- df
+  mc_neg$adduct <- c("[M-2H]2-", "[M-3H]-3")
+  mc_neg$polarity <- c(0L, 0L)
+  mc_neg$precursorCharge <- c(NA, NA)
+  harm_mc_neg <- harmonize_spectra_df(mc_neg, polarity = "neg")
+  expect_identical(harm_mc_neg$precursorCharge, c(-2L, -3L))
+
+  mc_no_chg <- df[, setdiff(names(df), "precursorCharge"), drop = FALSE]
+  mc_no_chg$adduct <- c("[M+2H]2+", "[M+H]+")
+  expect_identical(
+    harmonize_spectra_df(mc_no_chg, polarity = "pos")$precursorCharge,
+    c(2L, 1L)
+  )
+})
+
+test_that("df_to_spectra handles pmz backfill, coercions, and minimal meta", {
+  df <- make_valid_spectra_df()
+  sp <- df_to_spectra(df)
+  expect_identical(Spectra::precursorMz(sp), df$precursor_mz)
+
+  # joinPeaksGnps shift match uses backfilled precursorMz
+  df_gnps <- data.frame(
+    precursor_mz = c(100.0, 114.01565),
+    stringsAsFactors = FALSE
+  )
+  df_gnps$mz <- list(c(50.0, 80.0), c(50.0, 94.01565))
+  df_gnps$intensity <- list(c(100, 100), c(100, 100))
+  sp_gnps <- df_to_spectra(df_gnps)
+  expect_identical(Spectra::precursorMz(sp_gnps), c(100.0, 114.01565))
+  sim_mat <- Spectra::compareSpectra(
+    sp_gnps,
+    MAPFUN = Spectra::joinPeaksGnps,
+    tolerance = 0.01
+  )
+  expect_equal(sim_mat[1L, 2L], 4 / 9)
+  sp_no_pmz <- df_to_spectra(df_gnps[, c("mz", "intensity"), drop = FALSE])
+  sim_no_pmz <- Spectra::compareSpectra(
+    sp_no_pmz,
+    MAPFUN = Spectra::joinPeaksGnps,
+    tolerance = 0.01
+  )
+  expect_equal(sim_no_pmz[1L, 2L], 0.25)
+  expect_gt(sim_mat[1L, 2L], sim_no_pmz[1L, 2L])
+
+  # All-NA logical precursorMz and partial-NA integer precursorMz backfill
+  df_lgl_pmz <- df
+  df_lgl_pmz$precursorMz <- c(NA, NA)
+  expect_identical(
+    Spectra::precursorMz(df_to_spectra(df_lgl_pmz)),
+    df$precursor_mz
+  )
+
+  df_int_pmz <- df
+  df_int_pmz$precursor_mz <- c(195L, 181L)
+  df_int_pmz$precursorMz <- c(195L, NA_integer_)
+  expect_identical(Spectra::precursorMz(df_to_spectra(df_int_pmz)), c(195, 181))
+
+  df_dis <- df
+  df_dis$precursorMz <- df$precursor_mz + c(0.5, 0)
+  expect_error(df_to_spectra(df_dis, validate = TRUE), "disagree")
+  expect_s4_class(df_to_spectra(df_dis, validate = FALSE), "Spectra")
+
+  df_bad_pmz_c <- df
+  df_bad_pmz_c$precursorMz <- c("195", "181")
+  expect_error(
+    df_to_spectra(df_bad_pmz_c, validate = TRUE),
+    "Column 'precursorMz' must be numeric"
+  )
+
+  # Character / double / logical-NA polarity and precursorCharge coercions
+  df_coerce <- df
+  df_coerce$polarity <- c("pos", "negative")
+  df_coerce$precursorCharge <- c(1, -2)
+  sp_coerce <- df_to_spectra(df_coerce)
+  expect_identical(Spectra::polarity(sp_coerce), c(1L, 0L))
+  expect_identical(Spectra::precursorCharge(sp_coerce), c(1L, -2L))
+
+  df_na_coerce <- df
+  df_na_coerce$polarity <- c(NA, NA)
+  df_na_coerce$precursorCharge <- c(NA, NA)
+  sp_na_coerce <- df_to_spectra(df_na_coerce)
+  expect_identical(Spectra::polarity(sp_na_coerce), c(NA_integer_, NA_integer_))
+  expect_identical(
+    Spectra::precursorCharge(sp_na_coerce),
+    c(NA_integer_, NA_integer_)
+  )
+
+  # MsBackendMemory missing drop = FALSE guards
+  df_m0 <- df[, c("mz", "intensity"), drop = FALSE]
+  expect_identical(length(df_to_spectra(df_m0)), 2L)
+  expect_identical(length(df_to_spectra(df_m0[0L, , drop = FALSE])), 0L)
+
+  df_m0_ds <- df_m0
+  df_m0_ds$dataStorage <- c("<memory>", "<memory>")
+  expect_identical(length(df_to_spectra(df_m0_ds)), 2L)
+
+  df_0_1 <- data.frame(compound_id = character(0), stringsAsFactors = FALSE)
+  df_0_1$mz <- list()
+  df_0_1$intensity <- list()
+  expect_identical(length(df_to_spectra(df_0_1)), 0L)
+
+  df_0_do <- data.frame(dataOrigin = character(0), stringsAsFactors = FALSE)
+  df_0_do$mz <- list()
+  df_0_do$intensity <- list()
+  expect_identical(length(df_to_spectra(df_0_do)), 0L)
+})
+
+test_that("spectra_to_df converts S4 Rle and preserves extra peaksVariables", {
+  df <- make_valid_spectra_df()
+  df$pk_note <- list(c("a", "b", "c"), c("d", "e"))
+  df$pk_rank <- list(c(1L, 2L, 3L), c(1L, 2L))
+  backend <- Spectra::backendInitialize(
+    Spectra::MsBackendMemory(),
+    data = df,
+    peaksVariables = c("mz", "intensity", "pk_note", "pk_rank")
+  )
+  sp <- Spectra::Spectra(backend)
+  sp$group_rle <- S4Vectors::Rle(c("g1", "g1"))
+
+  restored <- spectra_to_df(sp)
+  expect_false(isS4(restored$group_rle))
+  expect_identical(restored$group_rle, c("g1", "g1"))
+  expect_identical(restored$pk_note, df$pk_note)
+  expect_identical(restored$pk_rank, df$pk_rank)
+
+  sp_empty <- sp[integer(0)]
+  restored_empty <- spectra_to_df(sp_empty)
+  expect_identical(nrow(restored_empty), 0L)
+  expect_false(isS4(restored_empty$group_rle))
+  expect_identical(restored_empty$mz, list())
+  expect_identical(restored_empty$intensity, list())
 })

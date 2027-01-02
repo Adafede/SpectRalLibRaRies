@@ -355,5 +355,32 @@ library_provenance <- function(provenance_file = NULL) {
       call. = FALSE
     )
   }
+  if (
+    anyNA(prov$upstream_source) ||
+      !all(grepl(NON_WS_PCRE, prov$upstream_source, perl = TRUE))
+  ) {
+    stop(
+      "Invalid provenance CSV '",
+      target_file,
+      "': 'upstream_source' must be non-empty.",
+      call. = FALSE
+    )
+  }
+  if (!all(prov$verified_against %in% c(NA_character_, "prepared_table"))) {
+    stop(
+      "Invalid provenance CSV '",
+      target_file,
+      "': 'verified_against' must be NA or 'prepared_table'.",
+      call. = FALSE
+    )
+  }
+  if (any(!is.na(prov$verified_against) & is.na(prov$interim_prefix))) {
+    stop(
+      "Invalid provenance CSV '",
+      target_file,
+      "': rows with 'verified_against' set require 'interim_prefix'.",
+      call. = FALSE
+    )
+  }
   prov
 }

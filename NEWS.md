@@ -37,3 +37,30 @@
 - Updated dataset documentation (`R/data.R`) to clarify raw vs harmonized loads,
   list-column `synonyms` storage, and the `isdbwikidata` concept-DOI caveat, and
   updated MassBank and Enveda-180 source links.
+- Hardened validation, harmonization, conversion, and provenance checks:
+  - Added `"-"` to sentinel missing-value tokens cleaned during harmonization,
+    backfilled missing `inchikey_no_stereo` entries from valid `inchikey`
+    values, and enforced `mz` non-decreasing sort order, 1D column shape and
+    length across all columns, `exact_mass > 0`, `inchikey_connectivity_layer`
+    and `inchikey_no_stereo` format and cross-layer agreement, and
+    `structure_smiles_no_stereo` completeness in prepared SOP tables.
+  - Restored the `O(1)` SEXP short-circuit on `precursorMz` validation when
+    identical to `precursor_mz`, removed duplicate `validate_pmz_finite()` and
+    `normalize_polarity_column()` helpers, skipped redundant polarity/charge
+    re-validation after `harmonize_spectra_df()`, and accepted all-`NA` logical
+    `precursor_mz`/`precursorMz` columns during harmonization.
+  - Added opt-in `check_chemistry = FALSE` to `validate_spectra_df()` to check
+    bracketed adduct terminal charge signs and multiplicities against `polarity`
+    and `precursorCharge`, and updated `harmonize_spectra_df()` to backfill
+    missing `precursorCharge` from matching bracketed multicharge adduct
+    suffixes.
+  - Updated `df_to_spectra()` to backfill `precursorMz` from numeric
+    `precursor_mz` (checking pairwise agreement when `validate = TRUE`), coerce
+    `polarity` and `precursorCharge` to `integer`, and guard minimal metadata
+    tables against `MsBackendMemory`'s missing `drop = FALSE`.
+  - Updated `spectra_to_df()` to convert non-`List` S4 metadata columns (such
+    as `S4Vectors::Rle`) via `as.vector()` and preserve extra
+    `peaksVariables()` as list columns.
+  - Tightened `library_provenance()` to enforce non-empty `upstream_source`,
+    valid `verified_against` values (`NA` or `"prepared_table"`), and
+    `interim_prefix` whenever `verified_against` is set.

@@ -4,7 +4,7 @@
 \alias{validate_spectra_df}
 \title{Validate a portable spectral library data.frame}
 \usage{
-validate_spectra_df(df, check_metadata = FALSE)
+validate_spectra_df(df, check_metadata = FALSE, check_chemistry = FALSE)
 }
 \arguments{
 \item{df}{A \code{data.frame} containing spectral data with \code{mz} and \code{intensity}
@@ -12,15 +12,21 @@ list columns.}
 
 \item{check_metadata}{Logical scalar (\code{FALSE} by default). When \code{TRUE},
 also validates core metadata column presence, types, and formats.}
+
+\item{check_chemistry}{Logical scalar (\code{FALSE} by default). When \code{TRUE},
+parses bracketed terminal charges from \code{adduct} and rejects sign
+inversions with \code{polarity} and multiplicity contradictions with
+\code{precursorCharge}.}
 }
 \value{
 The input \code{df}, invisibly, when all checks pass. Signals an error
 otherwise.
 }
 \description{
-Checks structural integrity of peak list columns (\code{mz} and \code{intensity}) and,
-optionally, harmonized spectral metadata columns (\code{precursor_mz}, \code{adduct},
-\code{inchikey}, \code{collision_energy}, and \code{polarity} or \code{precursorCharge}).
+Checks structural integrity of peak list columns (\code{mz} sorted non-decreasing,
+\code{intensity}), verifies that every column is 1D with length \code{nrow(df)}, and
+optionally validates harmonized spectral metadata columns and bracketed
+adduct charge consistency.
 }
 \examples{
 df <- data.frame(

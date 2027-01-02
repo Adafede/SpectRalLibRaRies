@@ -42,45 +42,10 @@ clean_character_metadata <- function(x) {
   out
 }
 
-#' Validate finiteness of a precursor m/z column
-#'
-#' Uses a zero-allocation [base::range()] fast-path when no `NA`/`NaN` values
-#' are present.
-#'
-#' @param x Vector to check.
-#' @param col_name Column name for error messages.
-#'
-#' @return `x`, invisibly.
-#' @noRd
-validate_pmz_finite <- function(x, col_name) {
-  if (!is.numeric(x)) {
-    stop("Column '", col_name, "' must be numeric.", call. = FALSE)
-  }
-  if (length(x) > 0L && !anyNA(x)) {
-    if (!all(is.finite(range(x)))) {
-      stop(
-        "Column '",
-        col_name,
-        "' must not contain NaN or non-finite values.",
-        call. = FALSE
-      )
-    }
-    return(invisible(x))
-  }
-  if (any(is.nan(x) | (!is.na(x) & !is.finite(x)))) {
-    stop(
-      "Column '",
-      col_name,
-      "' must not contain NaN or non-finite values.",
-      call. = FALSE
-    )
-  }
-  invisible(x)
-}
-
 #' Synchronize `precursor_mz` and `precursorMz` to a shared canonical SEXP
 #'
-#' Checks finiteness of both columns, verifies pairwise agreement within
+#' Checks finiteness of both columns (coercing all-`NA` logical columns to
+#' `NA_real_`), verifies pairwise agreement within
 #' \eqn{\text{PRECURSOR\_MZ\_TOL} = 10^{-6}\text{ Da}}{1e-6 Da}, backfills
 #' one-sided `NA` entries, and binds both column slots to the same `double`
 #' vector SEXP so downstream validation short-circuits in \eqn{O(1)}{O(1)}.
@@ -96,11 +61,19 @@ sync_precursor_mz <- function(cols) {
   if (!has_snake && !has_camel) {
     return(out)
   }
-  if (has_snake) {
-    validate_pmz_finite(out$precursor_mz, "precursor_mz")
-  }
-  if (has_camel) {
-    validate_pmz_finite(out$precursorMz, "precursorMz")
+  for (nm in c("precursor_mz", "precursorMz")) {
+    if (nm %in% names(out)) {
+      if (is.logical(out[[nm]]) && all(is.na(out[[nm]]))) {
+        out[[nm]] <- rep.int(NA_real_, length(out[[nm]]))
+      } else {
+        validate_numeric_column(
+          out[[nm]],
+          col_name = nm,
+          predicate = function(v) TRUE,
+          detail = "finite"
+        )
+      }
+    }
   }
   if (has_snake && has_camel) {
     pmz_s <- if (is.double(out$precursor_mz)) {
@@ -171,12 +144,12 @@ toupper_if_needed <- function(x) {
   x
 }
 
-#' Normalize InChIKey columns and backfill connectivity layer
+#' Normalize InChIKey columns and backfill derived layers
 #'
 #' Uppercases `inchikey`, `inchikey_no_stereo`, and
 #' `inchikey_connectivity_layer` when present (skipping allocation on already
-#' uppercase ASCII vectors), and fills missing `inchikey_connectivity_layer`
-#' entries with the first 14 characters of valid `INCHIKEY_PCRE` keys.
+#' uppercase ASCII vectors), and fills missing `inchikey_no_stereo` and
+#' `inchikey_connectivity_layer` entries from valid `INCHIKEY_PCRE` keys.
 #'
 #' @param cols Named list of spectral columns.
 #'
@@ -188,30 +161,50 @@ normalize_inchikey_columns <- function(cols) {
   if (has_ik) {
     out$inchikey <- toupper_if_needed(out$inchikey)
   }
-  if (
-    "inchikey_no_stereo" %in%
-      names(out) &&
-      is.character(out$inchikey_no_stereo)
-  ) {
-    out$inchikey_no_stereo <- toupper_if_needed(out$inchikey_no_stereo)
+  has_ns <- "inchikey_no_stereo" %in%
+    names(out) &&
+    is.character(out$inchikey_no_stereo)
+  has_conn <- "inchikey_connectivity_layer" %in%
+    names(out) &&
+    is.character(out$inchikey_connectivity_layer)
+  if (has_ns) {
+    ns <- toupper_if_needed(out$inchikey_no_stereo)
   }
-  if (
-    "inchikey_connectivity_layer" %in%
-      names(out) &&
-      is.character(out$inchikey_connectivity_layer)
-  ) {
+  if (has_conn) {
     conn <- toupper_if_needed(out$inchikey_connectivity_layer)
-    if (has_ik) {
-      ik <- out$inchikey
-      cand <- which(is.na(conn) & !is.na(ik))
-      if (length(cand) > 0L) {
-        ok_ik <- grepl(INCHIKEY_PCRE, ik[cand], perl = TRUE)
-        fill_idx <- cand[ok_ik]
-        if (length(fill_idx) > 0L) {
-          conn[fill_idx] <- substr(ik[fill_idx], 1L, 14L)
+  }
+  if (has_ik && (has_ns || has_conn)) {
+    ik <- out$inchikey
+    need_ns <- if (has_ns) is.na(ns) else FALSE
+    need_conn <- if (has_conn) is.na(conn) else FALSE
+    cand <- which((need_ns | need_conn) & !is.na(ik))
+    if (length(cand) > 0L) {
+      fill_idx <- cand[grepl(INCHIKEY_PCRE, ik[cand], perl = TRUE)]
+      if (length(fill_idx) > 0L) {
+        if (has_ns) {
+          ns_idx <- fill_idx[is.na(ns[fill_idx])]
+          if (length(ns_idx) > 0L) {
+            ik_ns <- ik[ns_idx]
+            ns[ns_idx] <- paste0(
+              substr(ik_ns, 1L, 14L),
+              "-",
+              substr(ik_ns, 27L, 27L)
+            )
+          }
+        }
+        if (has_conn) {
+          conn_idx <- fill_idx[is.na(conn[fill_idx])]
+          if (length(conn_idx) > 0L) {
+            conn[conn_idx] <- substr(ik[conn_idx], 1L, 14L)
+          }
         }
       }
     }
+  }
+  if (has_ns) {
+    out$inchikey_no_stereo <- ns
+  }
+  if (has_conn) {
     out$inchikey_connectivity_layer <- conn
   }
   out
@@ -418,27 +411,24 @@ normalize_synonyms_column <- function(x) {
 #'
 #' @param chg_raw Raw `precursorCharge` column.
 #' @param is_pos Logical scalar (`TRUE` for positive, `FALSE` for negative).
-#' @param charge_int Default fill value (`1L` or `-1L`).
+#' @param charge_fill Scalar integer or length-`length(chg_raw)` integer vector
+#'   used to backfill `NA` entries.
 #'
-#' @return Integer vector with `NA` entries replaced by `charge_int`.
+#' @return Integer vector with `NA` entries replaced from `charge_fill`.
 #' @noRd
-normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
+normalize_precursor_charge <- function(chg_raw, is_pos, charge_fill) {
   if (is.logical(chg_raw) && all(is.na(chg_raw))) {
-    return(rep.int(charge_int, length(chg_raw)))
+    return(
+      if (length(charge_fill) == 1L) {
+        rep.int(charge_fill, length(chg_raw))
+      } else {
+        charge_fill
+      }
+    )
   }
   validate_charge_column(chg_raw)
-  if (is.integer(chg_raw)) {
-    bad_sign <- any(
-      !is.na(chg_raw) & (if (is_pos) chg_raw < 0L else chg_raw > 0L)
-    )
-    chg <- chg_raw
-  } else {
-    chg_num <- as.numeric(chg_raw)
-    bad_sign <- any(
-      !is.na(chg_num) & (if (is_pos) chg_num <= 0 else chg_num >= 0)
-    )
-    chg <- as.integer(chg_num)
-  }
+  chg <- if (is.integer(chg_raw)) chg_raw else as.integer(chg_raw)
+  bad_sign <- any(!is.na(chg) & (if (is_pos) chg < 0L else chg > 0L))
   if (bad_sign) {
     pol_label <- if (is_pos) "positive" else "negative"
     stop(
@@ -452,20 +442,13 @@ normalize_precursor_charge <- function(chg_raw, is_pos, charge_int) {
   }
   na_idx <- is.na(chg)
   if (any(na_idx)) {
-    chg[na_idx] <- charge_int
+    chg[na_idx] <- if (length(charge_fill) == 1L) {
+      charge_fill
+    } else {
+      charge_fill[na_idx]
+    }
   }
   chg
-}
-
-#' Validate and convert a `polarity` column to canonical integer codes
-#'
-#' @param pol Raw `polarity` vector.
-#'
-#' @return Integer vector in \eqn{\{-1, 0, 1\}}{\{-1, 0, 1\}} or `NA_integer_`.
-#' @noRd
-normalize_polarity_column <- function(pol) {
-  validate_polarity_column(pol)
-  parse_polarity_values(pol)
 }
 
 #' Apply polarity and charge harmonization rules to a column list
@@ -481,7 +464,8 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
   if (is.null(polarity)) {
     has_pol <- "polarity" %in% names(out)
     if (has_pol) {
-      out$polarity <- normalize_polarity_column(out$polarity)
+      validate_polarity_column(out$polarity)
+      out$polarity <- parse_polarity_values(out$polarity)
     }
     if ("precursorCharge" %in% names(out)) {
       if (is.logical(out$precursorCharge) && all(is.na(out$precursorCharge))) {
@@ -501,14 +485,27 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
   is_pos <- normalize_polarity_arg(polarity)
   pol_int <- if (is_pos) 1L else 0L
   charge_int <- if (is_pos) 1L else -1L
+  charge_fill <- charge_int
+  if ("adduct" %in% names(out) && is.character(out$adduct)) {
+    ad_chg <- parse_adduct_charge(out$adduct)
+    use_ad <- !is.na(ad_chg) & (if (is_pos) ad_chg > 0L else ad_chg < 0L)
+    if (any(use_ad)) {
+      charge_fill <- rep.int(charge_int, n_rows)
+      charge_fill[use_ad] <- ad_chg[use_ad]
+    }
+  }
   if ("precursorCharge" %in% names(out)) {
     out$precursorCharge <- normalize_precursor_charge(
       out$precursorCharge,
       is_pos = is_pos,
-      charge_int = charge_int
+      charge_fill = charge_fill
     )
   } else {
-    out$precursorCharge <- rep.int(charge_int, n_rows)
+    out$precursorCharge <- if (length(charge_fill) == 1L) {
+      rep.int(charge_fill, n_rows)
+    } else {
+      charge_fill
+    }
   }
   if ("polarity" %in% names(out)) {
     validate_expected_polarity(out, polarity, check_charge = FALSE)
@@ -521,9 +518,11 @@ apply_polarity_metadata <- function(cols, polarity, n_rows) {
 #'
 #' Normalizes whitespace and sentinel missing strings across standard metadata
 #' columns, synchronizes `precursor_mz` and `precursorMz`, uppercases
-#' `inchikey` values, backfills `inchikey_connectivity_layer` when present, and
-#' optionally assigns standardized `polarity`, `precursorCharge`, `library`,
-#' and collapsed `synonyms` values.
+#' `inchikey` values, backfills `inchikey_connectivity_layer` and
+#' `inchikey_no_stereo` when present, and optionally assigns standardized
+#' `polarity`, `precursorCharge` (using explicit bracketed multicharge adduct
+#' suffixes matching the requested polarity when present), `library`, and
+#' collapsed `synonyms` values.
 #'
 #' @param df A `data.frame` with `mz` and `intensity` list columns.
 #' @param polarity Optional single character string (`"pos"`, `"positive"`,
@@ -638,7 +637,7 @@ process_spectra_df <- function(
   }
   if (isTRUE(validate)) {
     if (peaks_validated) {
-      validate_metadata_columns(df)
+      validate_metadata_columns(df, check_polarity = FALSE)
     } else {
       validate_spectra_df(df, check_metadata = TRUE)
       validate_expected_polarity(df, polarity)

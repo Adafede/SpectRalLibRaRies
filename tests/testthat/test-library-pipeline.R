@@ -614,6 +614,18 @@ test_that("export_library_rda rejects malformed SOP tables before writing", {
       structure_smiles_no_stereo = "C",
       organism_name = NA_character_,
       stringsAsFactors = FALSE
+    ),
+    data.frame(
+      structure_smiles = "C",
+      structure_smiles_no_stereo = NA_character_,
+      organism_name = NA_character_,
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      structure_smiles = "C",
+      structure_smiles_no_stereo = "   ",
+      organism_name = NA_character_,
+      stringsAsFactors = FALSE
     )
   )) {
     bad_val_dir <- tempfile("bad_sop_val_", tmpdir = tmp_root)
@@ -1298,6 +1310,27 @@ test_that("library_provenance covers every registry prefix", {
   )
   writeLines(c(hdr, "a,s,v,,,", "a,s,v,,,"), dup_csv)
   expect_error(library_provenance(dup_csv), "non-empty and unique")
+
+  no_src_csv <- file.path(tmp_prov, "no_src.csv")
+  writeLines(c(hdr, "a,,v,,,"), no_src_csv)
+  expect_error(
+    library_provenance(no_src_csv),
+    "'upstream_source' must be non-empty"
+  )
+
+  bad_ver_csv <- file.path(tmp_prov, "bad_ver.csv")
+  writeLines(c(hdr, "a,s,v,pre,wrong,"), bad_ver_csv)
+  expect_error(
+    library_provenance(bad_ver_csv),
+    "'verified_against' must be NA or 'prepared_table'"
+  )
+
+  no_pre_csv <- file.path(tmp_prov, "no_pre.csv")
+  writeLines(c(hdr, "a,s,v,,prepared_table,"), no_pre_csv)
+  expect_error(
+    library_provenance(no_pre_csv),
+    "require 'interim_prefix'"
+  )
 })
 
 test_that("library_provenance interim prefixes point at committed files", {

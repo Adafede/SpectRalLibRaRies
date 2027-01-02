@@ -1,8 +1,9 @@
 #' Convert Spectra object to portable data.frame
 #'
 #' Converts a `Spectra` object to a plain `data.frame` where metadata columns
-#' are preserved and peak vectors (`mz` and `intensity`) are stored as list
-#' columns.
+#' are preserved (converting S4 `List` columns via `as.list()` and other S4
+#' columns such as `S4Vectors::Rle` via `as.vector()`) and peak vectors (`mz`,
+#' `intensity`, plus any extra `peaksVariables()`) are stored as list columns.
 #'
 #' @param spectra A `Spectra` object.
 #'
@@ -35,10 +36,15 @@ spectra_to_df <- function(spectra) {
   if (any(is_s4_list)) {
     cols[is_s4_list] <- lapply(cols[is_s4_list], as.list)
   }
+  is_s4_other <- vapply(cols, isS4, logical(1), USE.NAMES = FALSE)
+  if (any(is_s4_other)) {
+    cols[is_s4_other] <- lapply(cols[is_s4_other], as.vector)
+  }
   if (n_spec == 0L) {
     cols$mz <- list()
     cols$intensity <- list()
   } else {
+    extra_pk_vars <- setdiff(Spectra::peaksVariables(spectra), SCHEMA_PEAK_COLS)
     pks <- Spectra::peaksData(
       spectra,
       columns = SCHEMA_PEAK_COLS,
@@ -50,18 +56,18 @@ spectra_to_df <- function(spectra) {
     } else {
       cols$mz <- lapply(pks, function(m) {
         v <- m[, 1L]
-        if (!is.double(v)) {
-          storage.mode(v) <- "double"
-        }
+        storage.mode(v) <- "double"
         v
       })
       cols$intensity <- lapply(pks, function(m) {
         v <- m[, 2L]
-        if (!is.double(v)) {
-          storage.mode(v) <- "double"
-        }
+        storage.mode(v) <- "double"
         v
       })
+    }
+    for (pv in extra_pk_vars) {
+      ex_pks <- Spectra::peaksData(spectra, columns = pv, return.type = "list")
+      cols[[pv]] <- lapply(ex_pks, `[`, quote(expr = ), 1L)
     }
   }
 
@@ -74,7 +80,9 @@ spectra_to_df <- function(spectra) {
 #'
 #' Reconstructs a `Spectra` object backed by `Spectra::MsBackendMemory()` from
 #' a portable `data.frame` containing `mz` and `intensity` list columns along
-#' with metadata columns.
+#' with metadata columns. Backfills `precursorMz` from numeric `precursor_mz`,
+#' normalizes `polarity` and `precursorCharge` to `integer`, and guards against
+#' `MsBackendMemory`'s missing `drop = FALSE` on minimal metadata tables.
 #'
 #' @param df A `data.frame` with metadata columns plus `mz` and `intensity` as
 #'   list columns.
@@ -110,6 +118,79 @@ df_to_spectra <- function(df, validate = TRUE) {
     )
   }
 
-  backend <- Spectra::backendInitialize(Spectra::MsBackendMemory(), data = df)
+  data <- df
+  n_rows <- nrow(data)
+  if ("precursor_mz" %in% names(data) && is.numeric(data$precursor_mz)) {
+    pmz_s <- as.double(data$precursor_mz)
+    if (
+      !"precursorMz" %in% names(data) ||
+        (is.logical(data$precursorMz) && all(is.na(data$precursorMz)))
+    ) {
+      data$precursorMz <- pmz_s
+    } else if (is.numeric(data$precursorMz)) {
+      pmz_c <- if (is.double(data$precursorMz)) {
+        data$precursorMz
+      } else {
+        as.double(data$precursorMz)
+      }
+      if (!identical(pmz_s, pmz_c)) {
+        if (isTRUE(validate)) {
+          both <- !is.na(pmz_s) & !is.na(pmz_c)
+          if (
+            any(both) &&
+              any(
+                abs(pmz_s[both] - pmz_c[both]) > PRECURSOR_MZ_TOL,
+                na.rm = TRUE
+              )
+          ) {
+            stop(
+              "Columns 'precursor_mz' and 'precursorMz' disagree.",
+              call. = FALSE
+            )
+          }
+        }
+        na_c <- is.na(pmz_c)
+        if (any(na_c)) {
+          pmz_c[na_c] <- pmz_s[na_c]
+        }
+      }
+      data$precursorMz <- pmz_c
+    } else if (isTRUE(validate)) {
+      stop("Column 'precursorMz' must be numeric.", call. = FALSE)
+    }
+  }
+  if ("polarity" %in% names(data)) {
+    if (isTRUE(validate)) {
+      validate_polarity_column(data$polarity)
+    }
+    if (!is.integer(data$polarity)) {
+      data$polarity <- parse_polarity_values(data$polarity)
+    }
+  }
+  if ("precursorCharge" %in% names(data)) {
+    if (is.logical(data$precursorCharge) && all(is.na(data$precursorCharge))) {
+      data$precursorCharge <- rep.int(NA_integer_, n_rows)
+    } else {
+      if (isTRUE(validate)) {
+        validate_charge_column(data$precursorCharge)
+      }
+      if (!is.integer(data$precursorCharge)) {
+        data$precursorCharge <- as.integer(data$precursorCharge)
+      }
+    }
+  }
+  if (
+    sum(!names(data) %in% c(SCHEMA_PEAK_COLS, "dataStorage")) == 0L ||
+      (n_rows == 0L && sum(!names(data) %in% SCHEMA_PEAK_COLS) == 1L)
+  ) {
+    if (!"dataStorage" %in% names(data)) {
+      data$dataStorage <- rep.int("<memory>", n_rows)
+    }
+    if (!"dataOrigin" %in% names(data)) {
+      data$dataOrigin <- rep.int(NA_character_, n_rows)
+    }
+  }
+
+  backend <- Spectra::backendInitialize(Spectra::MsBackendMemory(), data = data)
   Spectra::Spectra(backend)
 }

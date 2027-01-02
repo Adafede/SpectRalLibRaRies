@@ -47,8 +47,12 @@ SCHEMA_PROVENANCE_COLS <- c(
   "note"
 )
 
-SENTINEL_MISSING_TOKENS <- c("", "NA", "N/A", "null", "NULL")
+SENTINEL_MISSING_TOKENS <- c("", "-", "NA", "N/A", "null", "NULL")
 INCHIKEY_PCRE <- "^[A-Z]{14}-[A-Z]{10}-[A-Z]\\z"
+INCHIKEY_CONN_PCRE <- "^[A-Z]{14}\\z"
+INCHIKEY_NO_STEREO_PCRE <- "^[A-Z]{14}(?:-[A-Z]{10})?-[A-Z]\\z"
+ADDUCT_CHARGE_PCRE <-
+  "^\\[.+\\](?:([0-9]*)([+-])|([+-])([0-9]+)|(\\+{2,}|-{2,}))\\z"
 NON_WS_PCRE <- "[^ \t\r\n]"
 PRECURSOR_MZ_TOL <- 1e-6
 POLARITY_POS <- c("pos", "positive")
@@ -134,12 +138,14 @@ validate_single_string <- function(x, name) {
 #'
 #' Verifies that `col` is a non-`data.frame` list whose elements are plain
 #' numeric vectors (no `dim` attributes) containing only finite, non-negative
-#' values.
+#' values and, optionally, sorted in non-decreasing order.
 #'
 #' @param col Peak list column (`mz` or `intensity`).
 #' @param col_name Column name for error diagnostics.
 #' @param chunk_size Positive integer scalar controlling peak-flattening batch
 #'   size.
+#' @param must_be_sorted Logical scalar (`FALSE` by default). When `TRUE`,
+#'   requires each vector in `col` to be sorted in non-decreasing order.
 #'
 #' @return `col`, invisibly.
 #'
@@ -149,10 +155,16 @@ validate_single_string <- function(x, name) {
 #' peak temporary memory. Avoids slicing when `chunk_size >= length(col)`.
 #'
 #' @noRd
-validate_numeric_peaks <- function(col, col_name, chunk_size = 50000L) {
+validate_numeric_peaks <- function(
+  col,
+  col_name,
+  chunk_size = 50000L,
+  must_be_sorted = FALSE
+) {
   if (!is.list(col) || is.data.frame(col)) {
     stop("Column '", col_name, "' must be a list column.", call. = FALSE)
   }
+  validate_single_flag(must_be_sorted, "must_be_sorted")
   if (
     !is.numeric(chunk_size) ||
       length(chunk_size) != 1L ||
@@ -194,6 +206,17 @@ validate_numeric_peaks <- function(col, col_name, chunk_size = 50000L) {
           "All values in '",
           col_name,
           "' must be finite and non-negative.",
+          call. = FALSE
+        )
+      }
+      if (
+        isTRUE(must_be_sorted) &&
+          any(vapply(slice, is.unsorted, logical(1), USE.NAMES = FALSE))
+      ) {
+        stop(
+          "Each '",
+          col_name,
+          "' vector must be sorted in non-decreasing order.",
           call. = FALSE
         )
       }
@@ -403,6 +426,90 @@ validate_polarity_charge <- function(polarity, charge) {
   invisible(NULL)
 }
 
+#' Parse terminal charge states from bracketed adduct strings
+#'
+#' Extracts signed integer charges from bracketed adduct suffixes such as
+#' `[M+H]+`, `[M-H]-`, `[M+2H]2+`, `[M+2H]+2`, `[M+2H]++`, `[M-2H]2-`,
+#' `[M-2H]-2`, `[M-2H]--`, `[M+3H]3+`, and `[M-3H]3-`.
+#'
+#' @param adduct Character vector of adduct labels.
+#'
+#' @return Unnamed integer vector of length `length(adduct)` with `NA_integer_`
+#'   for missing or unparseable labels.
+#' @noRd
+parse_adduct_charge <- function(adduct) {
+  n <- length(adduct)
+  if (n == 0L) {
+    return(integer(0))
+  }
+  u <- unique(adduct)
+  u_map <- rep.int(NA_integer_, length(u))
+  non_na <- which(!is.na(u))
+  if (length(non_na) > 0L) {
+    u_trim <- gsub("^[ \t\r\n]+|[ \t\r\n]+$", "", u[non_na], perl = TRUE)
+    ok <- grepl(ADDUCT_CHARGE_PCRE, u_trim, perl = TRUE)
+    if (any(ok)) {
+      idx <- non_na[ok]
+      suf <- sub("^\\[.+\\]", "", u_trim[ok], perl = TRUE)
+      parsed <- rep.int(NA_integer_, length(suf))
+      is_num_sign <- grepl("^[0-9]*[+-]\\z", suf, perl = TRUE)
+      is_sign_num <- !is_num_sign & grepl("^[+-][0-9]+\\z", suf, perl = TRUE)
+      is_rep_sign <- !is_num_sign & !is_sign_num
+      if (any(is_num_sign)) {
+        s <- suf[is_num_sign]
+        nc <- nchar(s)
+        sgn <- ifelse(endsWith(s, "+"), 1L, -1L)
+        dig <- substr(s, 1L, nc - 1L)
+        mag <- ifelse(nzchar(dig), as.double(dig), 1)
+        ok_m <- is.finite(mag) & mag >= 1 & mag <= .Machine$integer.max
+        parsed[which(is_num_sign)[ok_m]] <- sgn[ok_m] * as.integer(mag[ok_m])
+      }
+      if (any(is_sign_num)) {
+        s <- suf[is_sign_num]
+        sgn <- ifelse(startsWith(s, "+"), 1L, -1L)
+        mag <- as.double(substr(s, 2L, nchar(s)))
+        ok_m <- is.finite(mag) & mag >= 1 & mag <= .Machine$integer.max
+        parsed[which(is_sign_num)[ok_m]] <- sgn[ok_m] * as.integer(mag[ok_m])
+      }
+      if (any(is_rep_sign)) {
+        s <- suf[is_rep_sign]
+        sgn <- ifelse(startsWith(s, "+"), 1L, -1L)
+        parsed[is_rep_sign] <- sgn * nchar(s)
+      }
+      u_map[idx] <- parsed
+    }
+  }
+  u_map[match(adduct, u)]
+}
+
+#' Validate a character column against a PCRE pattern
+#'
+#' @param x Vector to check.
+#' @param col_name Column name used in error messages.
+#' @param pattern PCRE pattern.
+#' @param pattern_label Human-readable regex shown in error messages.
+#'
+#' @return `x`, invisibly.
+#' @noRd
+validate_regex_column <- function(x, col_name, pattern, pattern_label) {
+  if (!is.character(x)) {
+    stop("Column '", col_name, "' must be character.", call. = FALSE)
+  }
+  u <- unique(x)
+  u <- u[!is.na(u)]
+  if (length(u) > 0L && !all(grepl(pattern, u, perl = TRUE))) {
+    stop(
+      "Non-NA values in '",
+      col_name,
+      "' must match '",
+      pattern_label,
+      "'.",
+      call. = FALSE
+    )
+  }
+  invisible(x)
+}
+
 #' Validate an `inchikey` character column against `INCHIKEY_PCRE`
 #'
 #' Deduplicates non-`NA` entries before regex matching.
@@ -412,18 +519,113 @@ validate_polarity_charge <- function(polarity, charge) {
 #' @return `ik`, invisibly.
 #' @noRd
 validate_inchikey_column <- function(ik) {
-  if (!is.character(ik)) {
-    stop("Column 'inchikey' must be character.", call. = FALSE)
-  }
-  u <- unique(ik)
-  u <- u[!is.na(u)]
-  if (length(u) > 0L && !all(grepl(INCHIKEY_PCRE, u, perl = TRUE))) {
-    stop(
-      "Non-NA values in 'inchikey' must match '^[A-Z]{14}-[A-Z]{10}-[A-Z]$'.",
-      call. = FALSE
+  validate_regex_column(
+    ik,
+    col_name = "inchikey",
+    pattern = INCHIKEY_PCRE,
+    pattern_label = "^[A-Z]{14}-[A-Z]{10}-[A-Z]$"
+  )
+}
+
+#' Validate derived InChIKey layers against `inchikey`
+#'
+#' Checks format and cross-layer agreement for `inchikey_connectivity_layer`
+#' and `inchikey_no_stereo` when present.
+#'
+#' @param df Spectral `data.frame`.
+#'
+#' @return `df`, invisibly.
+#' @noRd
+validate_inchikey_layers <- function(df) {
+  ik <- df$inchikey
+  if ("inchikey_connectivity_layer" %in% names(df)) {
+    conn <- df$inchikey_connectivity_layer
+    validate_regex_column(
+      conn,
+      col_name = "inchikey_connectivity_layer",
+      pattern = INCHIKEY_CONN_PCRE,
+      pattern_label = "^[A-Z]{14}$"
     )
+    both <- !is.na(conn) & !is.na(ik)
+    if (any(both) && !all(startsWith(ik[both], conn[both]))) {
+      stop(
+        "Columns 'inchikey_connectivity_layer' and 'inchikey' disagree.",
+        call. = FALSE
+      )
+    }
   }
-  invisible(ik)
+  if ("inchikey_no_stereo" %in% names(df)) {
+    ns <- df$inchikey_no_stereo
+    validate_regex_column(
+      ns,
+      col_name = "inchikey_no_stereo",
+      pattern = INCHIKEY_NO_STEREO_PCRE,
+      pattern_label = "^[A-Z]{14}(-[A-Z]{10})?-[A-Z]$"
+    )
+    both <- !is.na(ns) & !is.na(ik)
+    if (any(both)) {
+      ns_b <- ns[both]
+      ik_b <- ik[both]
+      if (
+        !all(startsWith(ik_b, substr(ns_b, 1L, 14L))) ||
+          !all(endsWith(ns_b, substr(ik_b, 27L, 27L)))
+      ) {
+        stop(
+          "Columns 'inchikey_no_stereo' and 'inchikey' disagree.",
+          call. = FALSE
+        )
+      }
+    }
+  }
+  invisible(df)
+}
+
+#' Validate adduct charge consistency with `polarity` and `precursorCharge`
+#'
+#' @param df Spectral `data.frame`.
+#' @param check_types Logical scalar; when `TRUE`, checks column types before
+#'   comparing parsed charges.
+#'
+#' @return `df`, invisibly.
+#' @noRd
+validate_adduct_chemistry <- function(df, check_types = FALSE) {
+  if (!"adduct" %in% names(df)) {
+    return(invisible(df))
+  }
+  if (isTRUE(check_types)) {
+    validate_adduct_column(df$adduct)
+  }
+  ad_chg <- parse_adduct_charge(df$adduct)
+  if ("polarity" %in% names(df)) {
+    if (isTRUE(check_types)) {
+      validate_polarity_column(df$polarity)
+    }
+    pol_parsed <- parse_polarity_values(df$polarity)
+    bad_pol <- !is.na(ad_chg) &
+      !is.na(pol_parsed) &
+      ((pol_parsed == 1L & ad_chg < 0L) | (pol_parsed == 0L & ad_chg > 0L))
+    if (any(bad_pol)) {
+      stop(
+        "Inconsistent 'adduct' and 'polarity': adduct terminal charge sign ",
+        "contradicts polarity.",
+        call. = FALSE
+      )
+    }
+  }
+  if ("precursorCharge" %in% names(df)) {
+    if (isTRUE(check_types)) {
+      validate_charge_column(df$precursorCharge)
+    }
+    chg <- df$precursorCharge
+    if (any(!is.na(ad_chg) & !is.na(chg) & chg != ad_chg)) {
+      stop(
+        "Inconsistent 'adduct' and 'precursorCharge': adduct terminal charge ",
+        "contradicts precursorCharge.",
+        call. = FALSE
+      )
+    }
+  }
+  invisible(df)
 }
 
 #' Validate an `adduct` character column for non-blank entries
@@ -546,17 +748,22 @@ validate_polarity_column <- function(pol) {
 #' Validate harmonized spectral metadata columns
 #'
 #' Verifies presence of `SCHEMA_REQUIRED_META_COLS` and at least one column in
-#' `SCHEMA_POLARITY_COLS`, enforces strict positivity on `precursor_mz` and
-#' `precursorMz`, checks agreement within
-#' \eqn{10^{-6}\text{ Da}}{1e-6 Da} (short-circuiting
-#' via [base::identical()] when both share one SEXP), and validates `inchikey`,
-#' `adduct`, `collision_energy`, `polarity`, and `precursorCharge`.
+#' `SCHEMA_POLARITY_COLS`, enforces strict positivity on `precursor_mz`,
+#' `precursorMz`, and (when present) `exact_mass`, checks `precursor_mz`/
+#' `precursorMz` agreement within \eqn{10^{-6}\text{ Da}}{1e-6 Da}
+#' (short-circuiting via [base::identical()] when both share one SEXP), and
+#' validates `inchikey`, optional `inchikey_connectivity_layer` and
+#' `inchikey_no_stereo`, `adduct`, `collision_energy`, and (when
+#' `check_polarity = TRUE`) `polarity` and `precursorCharge`.
 #'
 #' @param df Spectral `data.frame`.
+#' @param check_polarity Logical scalar (`TRUE` by default). Set to `FALSE`
+#'   when `polarity` and `precursorCharge` were already validated by
+#'   [harmonize_spectra_df()].
 #'
 #' @return `df`, invisibly.
 #' @noRd
-validate_metadata_columns <- function(df) {
+validate_metadata_columns <- function(df, check_polarity = TRUE) {
   missing_meta <- setdiff(SCHEMA_REQUIRED_META_COLS, names(df))
   if (length(missing_meta) > 0L) {
     stop(
@@ -581,15 +788,15 @@ validate_metadata_columns <- function(df) {
     strict_min = TRUE
   )
   if ("precursorMz" %in% names(df)) {
-    validate_numeric_column(
-      df$precursorMz,
-      col_name = "precursorMz",
-      predicate = function(v) v > 0,
-      detail = "finite and strictly positive",
-      min_bound = 0,
-      strict_min = TRUE
-    )
     if (!identical(df$precursor_mz, df$precursorMz)) {
+      validate_numeric_column(
+        df$precursorMz,
+        col_name = "precursorMz",
+        predicate = function(v) v > 0,
+        detail = "finite and strictly positive",
+        min_bound = 0,
+        strict_min = TRUE
+      )
       both_present <- !is.na(df$precursor_mz) & !is.na(df$precursorMz)
       if (
         any(both_present) &&
@@ -605,19 +812,32 @@ validate_metadata_columns <- function(df) {
       }
     }
   }
+  if ("exact_mass" %in% names(df)) {
+    validate_numeric_column(
+      df$exact_mass,
+      col_name = "exact_mass",
+      predicate = function(v) v > 0,
+      detail = "finite and strictly positive",
+      min_bound = 0,
+      strict_min = TRUE
+    )
+  }
   validate_inchikey_column(df$inchikey)
+  validate_inchikey_layers(df)
   validate_adduct_column(df$adduct)
   validate_ce_column(df$collision_energy)
 
-  has_pol <- "polarity" %in% names(df)
-  has_chg <- "precursorCharge" %in% names(df)
-  if (has_pol) {
-    validate_polarity_column(df$polarity)
-  }
-  if (has_pol && has_chg) {
-    validate_polarity_charge(df$polarity, df$precursorCharge)
-  } else if (has_chg) {
-    validate_charge_column(df$precursorCharge)
+  if (isTRUE(check_polarity)) {
+    has_pol <- "polarity" %in% names(df)
+    has_chg <- "precursorCharge" %in% names(df)
+    if (has_pol) {
+      validate_polarity_column(df$polarity)
+    }
+    if (has_pol && has_chg) {
+      validate_polarity_charge(df$polarity, df$precursorCharge)
+    } else if (has_chg) {
+      validate_charge_column(df$precursorCharge)
+    }
   }
 
   invisible(df)
@@ -626,8 +846,9 @@ validate_metadata_columns <- function(df) {
 #' Validate a prepared structure-organism pair (SOP) table
 #'
 #' Checks presence of `SCHEMA_SOP_COLS`, non-zero row count, and non-blank
-#' non-`NA` character values in `structure_smiles`. Called before creating the
-#' export directory or writing `.rda` files.
+#' non-`NA` character values in `structure_smiles` and
+#' `structure_smiles_no_stereo`. Called before creating the export directory or
+#' writing `.rda` files.
 #'
 #' @param prepared_df A `data.frame` read from `*_prepared.tsv.gz`.
 #' @param lib_id Library identifier used in error messages.
@@ -653,32 +874,41 @@ validate_prepared_sop_df <- function(prepared_df, lib_id) {
       call. = FALSE
     )
   }
-  smiles <- prepared_df$structure_smiles
-  if (
-    !is.character(smiles) ||
-      anyNA(smiles) ||
-      !all(grepl(NON_WS_PCRE, unique(smiles), perl = TRUE))
-  ) {
-    stop(
-      "Column 'structure_smiles' in prepared SOP table for '",
-      lib_id,
-      "' must contain non-empty character values.",
-      call. = FALSE
-    )
+  for (col_nm in c("structure_smiles", "structure_smiles_no_stereo")) {
+    smiles <- prepared_df[[col_nm]]
+    if (
+      !is.character(smiles) ||
+        anyNA(smiles) ||
+        !all(grepl(NON_WS_PCRE, unique(smiles), perl = TRUE))
+    ) {
+      stop(
+        "Column '",
+        col_nm,
+        "' in prepared SOP table for '",
+        lib_id,
+        "' must contain non-empty character values.",
+        call. = FALSE
+      )
+    }
   }
   invisible(prepared_df)
 }
 
 #' Validate a portable spectral library data.frame
 #'
-#' Checks structural integrity of peak list columns (`mz` and `intensity`) and,
-#' optionally, harmonized spectral metadata columns (`precursor_mz`, `adduct`,
-#' `inchikey`, `collision_energy`, and `polarity` or `precursorCharge`).
+#' Checks structural integrity of peak list columns (`mz` sorted non-decreasing,
+#' `intensity`), verifies that every column is 1D with length `nrow(df)`, and
+#' optionally validates harmonized spectral metadata columns and bracketed
+#' adduct charge consistency.
 #'
 #' @param df A `data.frame` containing spectral data with `mz` and `intensity`
 #'   list columns.
 #' @param check_metadata Logical scalar (`FALSE` by default). When `TRUE`,
 #'   also validates core metadata column presence, types, and formats.
+#' @param check_chemistry Logical scalar (`FALSE` by default). When `TRUE`,
+#'   parses bracketed terminal charges from `adduct` and rejects sign
+#'   inversions with `polarity` and multiplicity contradictions with
+#'   `precursorCharge`.
 #'
 #' @return The input `df`, invisibly, when all checks pass. Signals an error
 #'   otherwise.
@@ -700,11 +930,16 @@ validate_prepared_sop_df <- function(prepared_df, lib_id) {
 #' validate_spectra_df(df, check_metadata = TRUE)
 #'
 #' @export
-validate_spectra_df <- function(df, check_metadata = FALSE) {
+validate_spectra_df <- function(
+  df,
+  check_metadata = FALSE,
+  check_chemistry = FALSE
+) {
   if (!is.data.frame(df)) {
     stop("df must be a data.frame.", call. = FALSE)
   }
   validate_single_flag(check_metadata, "check_metadata")
+  validate_single_flag(check_chemistry, "check_chemistry")
   if (anyDuplicated(names(df))) {
     stop("df must not have duplicate column names.", call. = FALSE)
   }
@@ -718,15 +953,20 @@ validate_spectra_df <- function(df, check_metadata = FALSE) {
     )
   }
 
-  validate_numeric_peaks(df$mz, "mz")
+  validate_numeric_peaks(df$mz, "mz", must_be_sorted = TRUE)
   validate_numeric_peaks(df$intensity, "intensity")
 
   n_rows <- nrow(df)
-  if (length(df$mz) != n_rows || length(df$intensity) != n_rows) {
-    stop(
-      "Columns 'mz' and 'intensity' must have length equal to nrow(df).",
-      call. = FALSE
-    )
+  for (nm in names(df)) {
+    col <- df[[nm]]
+    if (!is.null(dim(col)) || length(col) != n_rows) {
+      stop(
+        "Column '",
+        nm,
+        "' must be a 1D vector or list of length nrow(df).",
+        call. = FALSE
+      )
+    }
   }
 
   if (
@@ -743,6 +983,9 @@ validate_spectra_df <- function(df, check_metadata = FALSE) {
 
   if (isTRUE(check_metadata)) {
     validate_metadata_columns(df)
+  }
+  if (isTRUE(check_chemistry)) {
+    validate_adduct_chemistry(df, check_types = !isTRUE(check_metadata))
   }
 
   invisible(df)

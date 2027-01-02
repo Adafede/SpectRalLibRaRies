@@ -15,8 +15,9 @@ list columns (one entry per spectrum).
 }
 \description{
 Converts a \code{Spectra} object to a plain \code{data.frame} where metadata columns
-are preserved and peak vectors (\code{mz} and \code{intensity}) are stored as list
-columns.
+are preserved (converting S4 \code{List} columns via \code{as.list()} and other S4
+columns such as \code{S4Vectors::Rle} via \code{as.vector()}) and peak vectors (\code{mz},
+\code{intensity}, plus any extra \code{peaksVariables()}) are stored as list columns.
 }
 \examples{
 df <- data.frame(

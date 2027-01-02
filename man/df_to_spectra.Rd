@@ -20,7 +20,9 @@ A \code{Spectra} object.
 \description{
 Reconstructs a \code{Spectra} object backed by \code{Spectra::MsBackendMemory()} from
 a portable \code{data.frame} containing \code{mz} and \code{intensity} list columns along
-with metadata columns.
+with metadata columns. Backfills \code{precursorMz} from numeric \code{precursor_mz},
+normalizes \code{polarity} and \code{precursorCharge} to \code{integer}, and guards against
+\code{MsBackendMemory}'s missing \code{drop = FALSE} on minimal metadata tables.
 }
 \examples{
 df <- data.frame(

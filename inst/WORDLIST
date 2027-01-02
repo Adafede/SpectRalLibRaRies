@@ -35,6 +35,7 @@ Peng
 Rainer
 RforMassSpectrometry
 Riederer
+SEXP
 SHA
 Salzer
 Simonov
@@ -53,10 +54,12 @@ al
 appender
 appenders
 backfill
+backfilled
 backfills
 et
 invariants
 knitr
+multicharge
 mz
 nd
 rmarkdown

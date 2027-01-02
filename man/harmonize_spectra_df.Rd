@@ -34,9 +34,11 @@ A harmonized base \code{data.frame} with updated metadata columns.
 \description{
 Normalizes whitespace and sentinel missing strings across standard metadata
 columns, synchronizes \code{precursor_mz} and \code{precursorMz}, uppercases
-\code{inchikey} values, backfills \code{inchikey_connectivity_layer} when present, and
-optionally assigns standardized \code{polarity}, \code{precursorCharge}, \code{library},
-and collapsed \code{synonyms} values.
+\code{inchikey} values, backfills \code{inchikey_connectivity_layer} and
+\code{inchikey_no_stereo} when present, and optionally assigns standardized
+\code{polarity}, \code{precursorCharge} (using explicit bracketed multicharge adduct
+suffixes matching the requested polarity when present), \code{library}, and
+collapsed \code{synonyms} values.
 }
 \details{
 All-\code{NA} \code{logical} columns on standard character metadata fields (and on
