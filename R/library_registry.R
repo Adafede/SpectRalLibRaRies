@@ -1,56 +1,14 @@
-make_library_spec <- function(
-  id,
-  yaml_key = id,
-  nam_lib = id,
-  dataset_prefix = id,
-  download_mode = "zenodo",
-  archive_type = "none",
-  zip_member_pattern = NA_character_,
-  log_file,
-  license,
-  col_ad,
-  col_ce = NA_character_,
-  col_ci = NA_character_,
-  col_in = NA_character_,
-  col_io = NA_character_,
-  col_ik,
-  col_il = NA_character_,
-  col_na = NA_character_,
-  col_po,
-  col_sm,
-  col_sn = NA_character_,
-  col_si = NA_character_,
-  col_sp = NA_character_,
-  col_sy = NA_character_
-) {
-  data.frame(
-    id = id,
-    yaml_key = yaml_key,
-    nam_lib = nam_lib,
-    dataset_prefix = dataset_prefix,
-    download_mode = download_mode,
-    archive_type = archive_type,
-    zip_member_pattern = zip_member_pattern,
-    log_file = log_file,
-    license = license,
-    col_ad = col_ad,
-    col_ce = col_ce,
-    col_ci = col_ci,
-    col_in = col_in,
-    col_io = col_io,
-    col_ik = col_ik,
-    col_il = col_il,
-    col_na = col_na,
-    col_po = col_po,
-    col_sm = col_sm,
-    col_sn = col_sn,
-    col_si = col_si,
-    col_sp = col_sp,
-    col_sy = col_sy,
-    stringsAsFactors = FALSE
-  )
-}
-
+#' Resolve an explicit or package-installed resource file path
+#'
+#' When `path` is `NULL`, prefers the installed package location via
+#' [base::system.file()] and falls back to `inst/` during source checks.
+#'
+#' @param path Optional character scalar overriding the bundled path.
+#' @param inst_parts Character vector of path segments below `inst/`.
+#' @param arg_name Parameter name used in error messages.
+#'
+#' @return Validated existing file path.
+#' @noRd
 resolve_package_file <- function(path, inst_parts, arg_name) {
   target_file <- path
   if (is.null(target_file)) {
@@ -88,108 +46,191 @@ resolve_package_file <- function(path, inst_parts, arg_name) {
 #'
 #' @export
 library_registry <- function() {
-  do.call(
-    rbind,
-    list(
-      make_library_spec(
-        id = "enveda180",
-        yaml_key = "enveda_180",
-        archive_type = "gzip",
-        log_file = "enveda.log",
-        license = "CC-BY",
-        col_ad = "ADDUCT",
-        col_ce = "COLLISION_ENERGIES",
-        col_ik = "INCHIKEY",
-        col_na = "IUPAC_NAME",
-        col_po = "IONMODE",
-        col_sm = "SMILES",
-        col_sy = "TITLE"
-      ),
-      make_library_spec(
-        id = "gnps",
-        log_file = "gnps.log",
-        license = "CC-BY-4.0 / CC0",
-        col_ad = "ADDUCT",
-        col_in = "INCHI",
-        col_ik = "INCHIKEY",
-        col_na = "COMPOUND_NAME",
-        col_po = "IONMODE",
-        col_sm = "SMILES",
-        col_si = "SPECTRUM_ID"
-      ),
-      make_library_spec(
-        id = "massbank",
-        download_mode = "url",
-        log_file = "massbank.log",
-        license = "CC0 / CC-BY-2.1-JP",
-        col_ad = "Precursor_type",
-        col_ce = "Collision_energy",
-        col_in = "InChI",
-        col_ik = "InChIKey",
-        col_na = "Name",
-        col_po = "Ion_mode",
-        col_sm = "smiles",
-        col_si = "accession",
-        col_sp = "Splash",
-        col_sy = "Synon"
-      ),
-      make_library_spec(
-        id = "merlin",
-        log_file = "merlin.log",
-        license = "CC0",
-        col_ad = "ADDUCT",
-        col_ce = "COLLISION_ENERGY",
-        col_in = "INCHI",
-        col_ik = "INCHIAUX",
-        col_na = "NAME",
-        col_po = "IONMODE",
-        col_sm = "SMILES",
-        col_si = "USI"
-      ),
-      make_library_spec(
-        id = "multims2",
-        archive_type = "zip",
-        zip_member_pattern = "multims2_spectra\\.mgf$",
-        log_file = "multims2.log",
-        license = "CC0",
-        col_ad = "ADDUCT",
-        col_ce = "COLLISION_ENERGY",
-        col_in = "INCHI",
-        col_ik = "INCHIAUX",
-        col_na = "COMPOUND_NAME",
-        col_po = "IONMODE",
-        col_sm = "SMILES",
-        col_si = "SOURCE_SCAN_USI"
-      ),
-      make_library_spec(
-        id = "isdbnormansusdat",
-        yaml_key = "normansusdat_isdb",
-        nam_lib = "ISDB - NormanSusDat",
-        log_file = "normansusdat.log",
-        license = "CC-BY",
-        col_ad = "Precursor_type",
-        col_ce = "Collision_energy",
-        col_in = "InChI",
-        col_ik = "InChIKey",
-        col_na = "Name",
-        col_po = "IonMode",
-        col_sm = "smiles"
-      ),
-      make_library_spec(
-        id = "isdbwikidata",
-        yaml_key = "wikidata_isdb",
-        nam_lib = "ISDB - Wikidata",
-        log_file = "wikidata.log",
-        license = "CC0",
-        col_ad = "ADDUCT",
-        col_ce = "COLLISION_ENERGY",
-        col_ci = "COMPOUND_NAME",
-        col_in = "INCHI",
-        col_ik = "INCHIKEY",
-        col_po = "IONMODE",
-        col_sm = "SMILES"
-      )
-    )
+  data.frame(
+    id = c(
+      "enveda180",
+      "gnps",
+      "massbank",
+      "merlin",
+      "multims2",
+      "isdbnormansusdat",
+      "isdbwikidata"
+    ),
+    yaml_key = c(
+      "enveda_180",
+      "gnps",
+      "massbank",
+      "merlin",
+      "multims2",
+      "normansusdat_isdb",
+      "wikidata_isdb"
+    ),
+    nam_lib = c(
+      "enveda180",
+      "gnps",
+      "massbank",
+      "merlin",
+      "multims2",
+      "ISDB - NormanSusDat",
+      "ISDB - Wikidata"
+    ),
+    dataset_prefix = c(
+      "enveda180",
+      "gnps",
+      "massbank",
+      "merlin",
+      "multims2",
+      "isdbnormansusdat",
+      "isdbwikidata"
+    ),
+    download_mode = c(
+      "zenodo",
+      "zenodo",
+      "url",
+      "zenodo",
+      "zenodo",
+      "zenodo",
+      "zenodo"
+    ),
+    archive_type = c(
+      "gzip",
+      "none",
+      "none",
+      "none",
+      "zip",
+      "none",
+      "none"
+    ),
+    zip_member_pattern = c(
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      "multims2_spectra\\.mgf$",
+      NA_character_,
+      NA_character_
+    ),
+    log_file = c(
+      "enveda.log",
+      "gnps.log",
+      "massbank.log",
+      "merlin.log",
+      "multims2.log",
+      "normansusdat.log",
+      "wikidata.log"
+    ),
+    license = c(
+      "CC-BY",
+      "CC-BY-4.0 / CC0",
+      "CC0 / CC-BY-2.1-JP",
+      "CC0",
+      "CC0",
+      "CC-BY",
+      "CC0"
+    ),
+    col_ad = c(
+      "ADDUCT",
+      "ADDUCT",
+      "Precursor_type",
+      "ADDUCT",
+      "ADDUCT",
+      "Precursor_type",
+      "ADDUCT"
+    ),
+    col_ce = c(
+      "COLLISION_ENERGIES",
+      NA_character_,
+      "Collision_energy",
+      "COLLISION_ENERGY",
+      "COLLISION_ENERGY",
+      "Collision_energy",
+      "COLLISION_ENERGY"
+    ),
+    col_ci = c(
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      "COMPOUND_NAME"
+    ),
+    col_in = c(
+      NA_character_,
+      "INCHI",
+      "InChI",
+      "INCHI",
+      "INCHI",
+      "InChI",
+      "INCHI"
+    ),
+    col_io = rep.int(NA_character_, 7L),
+    col_ik = c(
+      "INCHIKEY",
+      "INCHIKEY",
+      "InChIKey",
+      "INCHIAUX",
+      "INCHIAUX",
+      "InChIKey",
+      "INCHIKEY"
+    ),
+    col_il = rep.int(NA_character_, 7L),
+    col_na = c(
+      "IUPAC_NAME",
+      "COMPOUND_NAME",
+      "Name",
+      "NAME",
+      "COMPOUND_NAME",
+      "Name",
+      NA_character_
+    ),
+    col_po = c(
+      "IONMODE",
+      "IONMODE",
+      "Ion_mode",
+      "IONMODE",
+      "IONMODE",
+      "IonMode",
+      "IONMODE"
+    ),
+    col_sm = c(
+      "SMILES",
+      "SMILES",
+      "smiles",
+      "SMILES",
+      "SMILES",
+      "smiles",
+      "SMILES"
+    ),
+    col_sn = rep.int(NA_character_, 7L),
+    col_si = c(
+      NA_character_,
+      "SPECTRUM_ID",
+      "accession",
+      "USI",
+      "SOURCE_SCAN_USI",
+      NA_character_,
+      NA_character_
+    ),
+    col_sp = c(
+      NA_character_,
+      NA_character_,
+      "Splash",
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      NA_character_
+    ),
+    col_sy = c(
+      "TITLE",
+      NA_character_,
+      "Synon",
+      NA_character_,
+      NA_character_,
+      NA_character_,
+      NA_character_
+    ),
+    stringsAsFactors = FALSE
   )
 }
 
@@ -231,6 +272,13 @@ read_library_paths <- function(paths_file = NULL) {
   cfg
 }
 
+#' Look up a single library specification row by identifier
+#'
+#' @param library Single non-empty character string matching `id` in
+#'   [library_registry()].
+#'
+#' @return Single-row `data.frame` from [library_registry()].
+#' @noRd
 get_library_spec <- function(library) {
   validate_single_string(library, "library")
   reg <- library_registry()
@@ -285,15 +333,7 @@ library_provenance <- function(provenance_file = NULL) {
     na.strings = "",
     stringsAsFactors = FALSE
   )
-  req_cols <- c(
-    "dataset_prefix",
-    "upstream_source",
-    "upstream_version",
-    "interim_prefix",
-    "verified_against",
-    "note"
-  )
-  missing_cols <- setdiff(req_cols, names(prov))
+  missing_cols <- setdiff(SCHEMA_PROVENANCE_COLS, names(prov))
   if (length(missing_cols) > 0L) {
     stop(
       "Invalid provenance CSV '",
@@ -305,7 +345,7 @@ library_provenance <- function(provenance_file = NULL) {
   }
   if (
     anyNA(prov$dataset_prefix) ||
-      !all(nzchar(trimws(prov$dataset_prefix))) ||
+      !all(grepl(NON_WS_PCRE, prov$dataset_prefix, perl = TRUE)) ||
       anyDuplicated(prov$dataset_prefix) > 0L
   ) {
     stop(

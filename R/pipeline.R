@@ -1,8 +1,39 @@
+#' Replace a scalar `NA` with `NULL`
+#'
+#' @param x Scalar value.
+#'
+#' @return `NULL` when `is.na(x)`, otherwise `x`.
+#' @noRd
 null_if_na <- function(x) {
   if (is.na(x)) NULL else x
 }
 
-download_library_sources <- function(spec, url_cfg, source_dir) {
+#' Check that a value is a single non-empty character configuration string
+#'
+#' @param v Value to check.
+#'
+#' @return Logical scalar.
+#' @noRd
+is_cfg_str <- function(v) {
+  is.character(v) &&
+    length(v) == 1L &&
+    !is.na(v) &&
+    grepl(NON_WS_PCRE, v, perl = TRUE)
+}
+
+#' Resolve and validate a library download plan without performing I/O
+#'
+#' Validates file patterns, destination basename uniqueness, `download_mode`,
+#' `archive_type`, `zip_member_pattern`, and mode-specific DOI/URL metadata.
+#'
+#' @param spec Single-row library registry `data.frame`.
+#' @param url_cfg Entry from `paths.yaml` under `urls[[spec$yaml_key]]`.
+#' @param source_dir Target directory for downloaded raw files.
+#'
+#' @return Named list containing `patterns`, `local_files`, `doi` (for Zenodo
+#'   mode, else `NULL`), and `remote_urls` (for URL mode, else `NULL`).
+#' @noRd
+resolve_download_plan <- function(spec, url_cfg, source_dir) {
   raw_patterns <- unlist(url_cfg$patterns, use.names = FALSE)
   if (length(raw_patterns) == 0L) {
     stop(
@@ -15,7 +46,7 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
   if (
     !is.character(raw_patterns) ||
       anyNA(raw_patterns) ||
-      !all(nzchar(trimws(raw_patterns)))
+      !all(grepl(NON_WS_PCRE, raw_patterns, perl = TRUE))
   ) {
     stop(
       "Invalid file patterns configured for library '",
@@ -36,10 +67,7 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
   }
   local_files <- file.path(source_dir, base_names)
 
-  is_cfg_str <- function(v) {
-    is.character(v) && length(v) == 1L && !is.na(v) && nzchar(trimws(v))
-  }
-  if (!spec$download_mode %in% c("zenodo", "url")) {
+  if (!spec$download_mode %in% VALID_DOWNLOAD_MODES) {
     stop(
       "Unsupported download_mode '",
       spec$download_mode,
@@ -49,7 +77,7 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
       call. = FALSE
     )
   }
-  if (!spec$archive_type %in% c("gzip", "zip", "none")) {
+  if (!spec$archive_type %in% VALID_ARCHIVE_TYPES) {
     stop(
       "Unsupported archive_type '",
       spec$archive_type,
@@ -70,49 +98,126 @@ download_library_sources <- function(spec, url_cfg, source_dir) {
     )
   }
 
+  doi <- NULL
+  remote_urls <- NULL
+  if (identical(spec$download_mode, "zenodo")) {
+    if (!is_cfg_str(url_cfg$doi)) {
+      stop("Missing Zenodo DOI for library '", spec$id, "'.", call. = FALSE)
+    }
+    doi <- trimws(url_cfg$doi)
+  } else {
+    if (!is_cfg_str(url_cfg$url) || !is_cfg_str(url_cfg$version)) {
+      stop(
+        "Missing URL or version configuration for library '",
+        spec$id,
+        "'.",
+        call. = FALSE
+      )
+    }
+    trim_slashes <- function(s) gsub("^/+|/+$", "", trimws(s))
+    base_url <- sub("/+$", "", trimws(url_cfg$url))
+    ver <- trim_slashes(url_cfg$version)
+    remote_urls <- vapply(
+      patterns,
+      function(p) paste(base_url, ver, trim_slashes(p), sep = "/"),
+      character(1),
+      USE.NAMES = FALSE
+    )
+  }
+
+  list(
+    patterns = patterns,
+    local_files = local_files,
+    doi = doi,
+    remote_urls = remote_urls
+  )
+}
+
+#' Build named arguments for `tima::prepare_libraries_spectra()`
+#'
+#' Pure mapping from a single-row registry specification and unpacked input
+#' file paths to the argument list expected by `tima`.
+#'
+#' @param input_files Character vector of local input spectral files.
+#' @param spec Single-row library registry `data.frame`.
+#'
+#' @return Named list of arguments for `tima::prepare_libraries_spectra()`.
+#' @noRd
+build_tima_prepare_args <- function(input_files, spec) {
+  list(
+    input = input_files,
+    nam_lib = spec$nam_lib,
+    col_ad = null_if_na(spec$col_ad),
+    col_ce = null_if_na(spec$col_ce),
+    col_ci = null_if_na(spec$col_ci),
+    col_in = null_if_na(spec$col_in),
+    col_io = null_if_na(spec$col_io),
+    col_ik = null_if_na(spec$col_ik),
+    col_il = null_if_na(spec$col_il),
+    col_na = null_if_na(spec$col_na),
+    col_po = null_if_na(spec$col_po),
+    col_sm = null_if_na(spec$col_sm),
+    col_sn = null_if_na(spec$col_sn),
+    col_si = null_if_na(spec$col_si),
+    col_sp = null_if_na(spec$col_sp),
+    col_sy = null_if_na(spec$col_sy)
+  )
+}
+
+#' Download upstream raw library files and unpack archives
+#'
+#' Executes the validated plan from `resolve_download_plan()`, unpacks gzip or
+#' zip archives when configured, and verifies that uncompressed downloads
+#' (`archive_type == "none"`) exist and are non-empty.
+#'
+#' @param spec Single-row library registry `data.frame`.
+#' @param url_cfg Entry from `paths.yaml` under `urls[[spec$yaml_key]]`.
+#' @param source_dir Target directory for downloaded files.
+#'
+#' @return Character vector of ready-to-parse local spectral file paths.
+#' @noRd
+download_library_sources <- function(spec, url_cfg, source_dir) {
+  plan <- resolve_download_plan(
+    spec = spec,
+    url_cfg = url_cfg,
+    source_dir = source_dir
+  )
+  patterns <- plan$patterns
+  local_files <- plan$local_files
+
   switch(
     spec$download_mode,
     zenodo = {
-      if (!is_cfg_str(url_cfg$doi)) {
-        stop("Missing Zenodo DOI for library '", spec$id, "'.", call. = FALSE)
-      }
-      doi <- trimws(url_cfg$doi)
       for (i in seq_along(patterns)) {
         tima::get_last_version_from_zenodo(
-          doi = doi,
+          doi = plan$doi,
           pattern = patterns[[i]],
           path = local_files[[i]]
         )
       }
     },
     url = {
-      if (!is_cfg_str(url_cfg$url) || !is_cfg_str(url_cfg$version)) {
-        stop(
-          "Missing URL or version configuration for library '",
-          spec$id,
-          "'.",
-          call. = FALSE
-        )
-      }
-      trim_slashes <- function(s) gsub("^/+|/+$", "", trimws(s))
-      base_url <- sub("/+$", "", trimws(url_cfg$url))
-      ver <- trim_slashes(url_cfg$version)
       for (i in seq_along(patterns)) {
-        remote <- paste(base_url, ver, trim_slashes(patterns[[i]]), sep = "/")
-        tima::get_file(url = remote, export = local_files[[i]])
+        tima::get_file(url = plan$remote_urls[[i]], export = local_files[[i]])
       }
     }
   )
 
   switch(
     spec$archive_type,
-    gzip = unname(vapply(local_files, decompress_gzip_file, character(1))),
+    gzip = unname(vapply(
+      local_files,
+      decompress_gzip_file,
+      character(1),
+      USE.NAMES = FALSE
+    )),
     zip = unname(vapply(
       local_files,
       extract_zip_member,
       character(1),
       member_pattern = spec$zip_member_pattern,
-      exdir = source_dir
+      exdir = source_dir,
+      USE.NAMES = FALSE
     )),
     none = {
       dl_sizes <- file.info(local_files)$size
@@ -207,23 +312,9 @@ prepare_spectral_library <- function(
     source_dir = source_dir
   )
 
-  res <- tima::prepare_libraries_spectra(
-    input = input_files,
-    nam_lib = spec$nam_lib,
-    col_ad = null_if_na(spec$col_ad),
-    col_ce = null_if_na(spec$col_ce),
-    col_ci = null_if_na(spec$col_ci),
-    col_in = null_if_na(spec$col_in),
-    col_io = null_if_na(spec$col_io),
-    col_ik = null_if_na(spec$col_ik),
-    col_il = null_if_na(spec$col_il),
-    col_na = null_if_na(spec$col_na),
-    col_po = null_if_na(spec$col_po),
-    col_sm = null_if_na(spec$col_sm),
-    col_sn = null_if_na(spec$col_sn),
-    col_si = null_if_na(spec$col_si),
-    col_sp = null_if_na(spec$col_sp),
-    col_sy = null_if_na(spec$col_sy)
+  res <- do.call(
+    tima::prepare_libraries_spectra,
+    build_tima_prepare_args(input_files = input_files, spec = spec)
   )
 
   elapsed <- format(Sys.time() - start_time)
@@ -231,45 +322,22 @@ prepare_spectral_library <- function(
   invisible(res)
 }
 
-validate_prepared_sop_df <- function(prepared_df, lib_id) {
-  req_sop <- c(
-    "structure_smiles",
-    "structure_smiles_no_stereo",
-    "organism_name"
-  )
-  missing_sop <- setdiff(req_sop, names(prepared_df))
-  if (length(missing_sop) > 0L) {
-    stop(
-      "Prepared SOP table for '",
-      lib_id,
-      "' is missing column(s): ",
-      paste(missing_sop, collapse = ", "),
-      call. = FALSE
-    )
-  }
-  if (nrow(prepared_df) == 0L) {
-    stop(
-      "Prepared SOP table for '",
-      lib_id,
-      "' must contain at least one row.",
-      call. = FALSE
-    )
-  }
-  if (
-    !is.character(prepared_df$structure_smiles) ||
-      anyNA(prepared_df$structure_smiles) ||
-      !all(nzchar(trimws(prepared_df$structure_smiles)))
-  ) {
-    stop(
-      "Column 'structure_smiles' in prepared SOP table for '",
-      lib_id,
-      "' must contain non-empty character values.",
-      call. = FALSE
-    )
-  }
-  invisible(prepared_df)
-}
-
+#' Stage prepared, positive, and negative `.rda` files in `out_dir`
+#'
+#' Validates the SOP table via `validate_prepared_sop_df()` before creating
+#' `out_dir` or writing any temporary `.rda` file. Releases intermediate
+#' objects and calls [base::gc()] between polarities to bound peak RSS.
+#'
+#' @param spec Single-row library registry `data.frame`.
+#' @param in_files Named character vector (`pos`, `neg`, `prepared`).
+#' @param out_dir Destination directory for staged temporary files.
+#' @param harmonize Logical scalar.
+#' @param validate Logical scalar.
+#' @param compress Compression method passed to `save_named_object_rda()`.
+#'
+#' @return Named character vector of staged temporary file paths
+#'   (`pos`, `neg`, `prepared`).
+#' @noRd
 stage_library_rda <- function(
   spec,
   in_files,
@@ -309,6 +377,7 @@ stage_library_rda <- function(
     sp <- readRDS(in_files[[pol]])
     df <- spectra_to_df(sp)
     rm(sp)
+    gc(FALSE)
     df <- process_spectra_df(
       df = df,
       polarity = pol,
@@ -332,6 +401,17 @@ stage_library_rda <- function(
   staged[c("pos", "neg", "prepared")]
 }
 
+#' Atomically swap staged `.rda` files into place with backup rollback
+#'
+#' Backs up any pre-existing targets, renames staged files into `out_files`,
+#' and restores backups if any rename fails.
+#'
+#' @param staged Named character vector of temporary staged files.
+#' @param out_files Named character vector of final destination paths.
+#' @param out_dir Destination directory holding backups and targets.
+#'
+#' @return `out_files`, invisibly.
+#' @noRd
 commit_staged_files <- function(staged, out_files, out_dir) {
   backups <- character()
   created <- character()
@@ -435,7 +515,7 @@ export_library_rda <- function(
   validate_single_flag(harmonize, "harmonize")
   validate_single_flag(validate, "validate")
   validate_single_string(compress, "compress")
-  if (!compress %in% c("gzip", "bzip2", "xz")) {
+  if (!compress %in% VALID_RDA_COMPRESS) {
     stop(
       "compress must be one of 'gzip', 'bzip2', or 'xz'.",
       call. = FALSE

@@ -1111,3 +1111,315 @@ test_that("harmonize_spectra_df coerces all-NA logical char_cols", {
   expect_identical(harm$polarity, 1L)
   expect_silent(validate_spectra_df(harm, check_metadata = TRUE))
 })
+
+test_that("peak validation covers empty-chunk, 1D array, and chunk boundary", {
+  val_peaks <- getFromNamespace("validate_numeric_peaks", "SpectRalLibRaRies")
+
+  # 1-row empty-spectrum branch: length(vals) == 0L
+  one_empty <- list(numeric(0))
+  expect_identical(val_peaks(one_empty, "mz"), one_empty)
+
+  # 1D array rejected as non-plain vector
+  arr_1d <- list(array(100, dim = 1L))
+  expect_error(val_peaks(arr_1d, "mz"), "numeric vectors")
+
+  # Chunk-boundary peak validation (chunk_size = 4L, n = 9L)
+  col9 <- list(
+    c(10, 20),
+    numeric(0),
+    30,
+    c(40, 50, 60),
+    numeric(0),
+    numeric(0),
+    numeric(0),
+    numeric(0),
+    c(70, 80)
+  )
+  expect_identical(val_peaks(col9, "mz", chunk_size = 4L), col9)
+  col9_bad <- col9
+  col9_bad[[9L]] <- c(70, -0.01)
+  expect_error(
+    val_peaks(col9_bad, "mz", chunk_size = 4L),
+    "finite and non-negative"
+  )
+})
+
+test_that("Spectra <-> data.frame round-trip is idempotent for k = 0, 1, 5", {
+  for (use_int in c(FALSE, TRUE)) {
+    df <- data.frame(
+      id = c("k0", "k1", "k5"),
+      stringsAsFactors = FALSE
+    )
+    if (use_int) {
+      df$mz <- list(integer(0), 150L, c(100L, 110L, 120L, 130L, 140L))
+      df$intensity <- list(integer(0), 30L, c(10L, 20L, 30L, 40L, 50L))
+    } else {
+      df$mz <- list(numeric(0), 150, c(100, 110, 120, 130, 140))
+      df$intensity <- list(numeric(0), 30, c(10, 20, 30, 40, 50))
+    }
+    sp1 <- df_to_spectra(df)
+    d1 <- spectra_to_df(sp1)
+    sp2 <- df_to_spectra(d1)
+    d2 <- spectra_to_df(sp2)
+    meta_cols <- setdiff(names(d1), c("mz", "intensity"))
+    expect_identical(
+      d2[, meta_cols, drop = FALSE],
+      d1[, meta_cols, drop = FALSE]
+    )
+    expect_identical(lapply(d2$mz, unname), lapply(d1$mz, unname))
+    expect_identical(
+      lapply(d2$intensity, unname),
+      lapply(d1$intensity, unname)
+    )
+    for (i in seq_len(nrow(df))) {
+      expect_identical(unname(d1$mz[[i]]), as.double(df$mz[[i]]))
+      expect_identical(unname(d1$intensity[[i]]), as.double(df$intensity[[i]]))
+    }
+    expect_identical(d1$mz, as.list(Spectra::mz(sp1)))
+    expect_identical(d1$intensity, as.list(Spectra::intensity(sp1)))
+    expect_identical(d2$mz, as.list(Spectra::mz(sp2)))
+    expect_identical(d2$intensity, as.list(Spectra::intensity(sp2)))
+  }
+})
+
+test_that("precursor_mz tolerance boundaries and disjoint NA pairs work", {
+  df <- make_valid_spectra_df()
+
+  # Disjoint precursor_mz / precursorMz: any(both_present) == FALSE
+  df_disjoint <- df
+  df_disjoint$precursor_mz <- c(195.0877, NA_real_)
+  df_disjoint$precursorMz <- c(NA_real_, 181.0720)
+  expect_identical(
+    validate_spectra_df(df_disjoint, check_metadata = TRUE),
+    df_disjoint
+  )
+  harm_disjoint <- harmonize_spectra_df(df_disjoint)
+  expect_equal(harm_disjoint$precursor_mz, c(195.0877, 181.0720))
+  expect_identical(harm_disjoint$precursor_mz, harm_disjoint$precursorMz)
+
+  # 0.999e-6 Da passes and canonicalizes asymmetrically to precursor_mz
+  df_in <- df
+  df_in$precursorMz <- df$precursor_mz + c(0.999e-6, -0.999e-6)
+  expect_identical(validate_spectra_df(df_in, check_metadata = TRUE), df_in)
+  harm_in <- harmonize_spectra_df(df_in)
+  expect_identical(harm_in$precursor_mz, df$precursor_mz)
+  expect_identical(harm_in$precursorMz, df$precursor_mz)
+
+  # 1.001e-6 Da rejected by both validate and harmonize
+  df_out <- df
+  df_out$precursorMz <- df$precursor_mz + c(1.001e-6, 0)
+  expect_error(
+    validate_spectra_df(df_out, check_metadata = TRUE),
+    "disagree"
+  )
+  expect_error(harmonize_spectra_df(df_out), "disagree")
+
+  # All-NA precursorMz fast-path and integer precursor_mz canonicalization
+  df_all_na_camel <- df
+  df_all_na_camel$precursorMz <- c(NA_real_, NA_real_)
+  harm_na_camel <- harmonize_spectra_df(df_all_na_camel)
+  expect_identical(harm_na_camel$precursor_mz, df$precursor_mz)
+  expect_identical(harm_na_camel$precursorMz, df$precursor_mz)
+
+  df_int_pmz <- df
+  df_int_pmz$precursor_mz <- c(195L, 181L)
+  df_int_pmz$precursorMz <- c(195L, 181L)
+  harm_int_pmz <- harmonize_spectra_df(df_int_pmz)
+  expect_true(is.double(harm_int_pmz$precursor_mz))
+  expect_identical(harm_int_pmz$precursor_mz, harm_int_pmz$precursorMz)
+
+  df_int_snake_only <- df[, setdiff(names(df), "precursorMz"), drop = FALSE]
+  df_int_snake_only$precursor_mz <- c(195L, 181L)
+  harm_iso <- harmonize_spectra_df(df_int_snake_only)
+  expect_true(is.double(harm_iso$precursor_mz))
+  expect_identical(harm_iso$precursor_mz, harm_iso$precursorMz)
+
+  df_int_camel_only <- df[, setdiff(names(df), "precursor_mz"), drop = FALSE]
+  df_int_camel_only$precursorMz <- c(195L, 181L)
+  harm_ico <- harmonize_spectra_df(df_int_camel_only)
+  expect_true(is.double(harm_ico$precursor_mz))
+  expect_identical(harm_ico$precursor_mz, harm_ico$precursorMz)
+
+  df_int_diff <- df
+  df_int_diff$precursor_mz <- c(195L, 181L)
+  df_int_diff$precursorMz <- c(195, 181)
+  harm_id <- harmonize_spectra_df(df_int_diff)
+  expect_true(is.double(harm_id$precursor_mz))
+  expect_identical(harm_id$precursor_mz, harm_id$precursorMz)
+
+  df_dbl_int <- df
+  df_dbl_int$precursor_mz <- c(195, 181)
+  df_dbl_int$precursorMz <- c(195L, 181L)
+  harm_di <- harmonize_spectra_df(df_dbl_int)
+  expect_true(is.double(harm_di$precursorMz))
+  expect_identical(harm_di$precursor_mz, harm_di$precursorMz)
+})
+
+test_that("harmonize_spectra_df is idempotent and conserves peaks/columns", {
+  raw_df <- make_valid_spectra_df()
+  raw_df$adduct <- c(" [M+H]+ ", "NA")
+  raw_df$inchikey <- c(
+    "ryyvlzvuvijvgh-uhfffaoysa-n",
+    "ZFXYFBGIUFBOJW-UHFFFAOYSA-N"
+  )
+  raw_df$collision_energy <- c(" 20 V ", "  ")
+  raw_df$synonyms <- list(c(" B ", "A", "B", "NA"), c("C", "D", "E"))
+
+  h1 <- harmonize_spectra_df(
+    raw_df,
+    polarity = "pos",
+    library = "libA",
+    collapse_synonyms = TRUE
+  )
+  h2 <- harmonize_spectra_df(
+    h1,
+    polarity = "pos",
+    library = "libA",
+    collapse_synonyms = TRUE
+  )
+  expect_identical(h2, h1)
+  expect_identical(h1$mz, raw_df$mz)
+  expect_identical(h1$intensity, raw_df$intensity)
+  expect_true(all(names(raw_df) %in% names(h1)))
+  expect_identical(h1$synonyms, c("B; A", "C; D; E"))
+})
+
+test_that("normalize_synonyms_list covers arities 0..25, UTF-8, and fallback", {
+  norm_syn <- getFromNamespace("normalize_synonyms_list", "SpectRalLibRaRies")
+  uniq_mask <- getFromNamespace("row_val_unique_mask", "SpectRalLibRaRies")
+
+  # Arities 0..25 with duplicates, whitespace, and UTF-8 tokens
+  arities <- 0L:25L
+  syn_in <- lapply(arities, function(k) {
+    if (k == 0L) {
+      character(0)
+    } else {
+      toks <- paste0("caf\u00e9_", seq_len(k))
+      c(toks, toks[1L], " ", "NA")
+    }
+  })
+  expected <- vapply(
+    arities,
+    function(k) {
+      if (k == 0L) {
+        NA_character_
+      } else {
+        paste(paste0("caf\u00e9_", seq_len(k)), collapse = "; ")
+      }
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
+  expect_identical(norm_syn(syn_in), expected)
+
+  # Exact-key fallback mask matches exact-double mask
+  m_rows <- c(1L, 1L, 1L, 2L, 2L)
+  val_id <- c(1L, 2L, 1L, 2L, 2L)
+  expect_identical(
+    uniq_mask(m_rows, val_id, n_rows = 2L, n_vals = 2L),
+    c(TRUE, TRUE, FALSE, TRUE, FALSE)
+  )
+  expect_identical(
+    uniq_mask(m_rows, val_id, n_rows = 2L, n_vals = 2L, max_key = 1),
+    c(TRUE, TRUE, FALSE, TRUE, FALSE)
+  )
+
+  # Multi-element rows containing only NA / missing tokens
+  expect_identical(
+    norm_syn(list(c(" ", "NA"), c("null", "N/A"))),
+    c(NA_character_, NA_character_)
+  )
+  # Factor order + nested NULL preservation
+  expect_identical(
+    norm_syn(list(
+      factor(c("Zed", "Alpha", "Zed"), levels = c("Alpha", "Zed")),
+      list(NULL, "Beta"),
+      "Gamma"
+    )),
+    c("Zed; Alpha", "Beta", "Gamma")
+  )
+  # Multi-only list with no length-1 entries (covers direct flat reuse)
+  expect_identical(
+    norm_syn(list(c("X", "Y"), c("Y", "X", "Y"))),
+    c("X; Y", "Y; X")
+  )
+})
+
+test_that("deduplicated whitespace cleaning and fast-path guards work", {
+  clean_chr <- getFromNamespace("clean_character_metadata", "SpectRalLibRaRies")
+  parse_pol <- getFromNamespace("parse_polarity_values", "SpectRalLibRaRies")
+  val_num <- getFromNamespace("validate_numeric_column", "SpectRalLibRaRies")
+  val_pol <- getFromNamespace("validate_polarity_column", "SpectRalLibRaRies")
+  val_chg <- getFromNamespace("validate_charge_column", "SpectRalLibRaRies")
+  val_pmz <- getFromNamespace("validate_pmz_finite", "SpectRalLibRaRies")
+  toupper_opt <- getFromNamespace("toupper_if_needed", "SpectRalLibRaRies")
+  norm_chg <- getFromNamespace(
+    "normalize_precursor_charge",
+    "SpectRalLibRaRies"
+  )
+
+  # >= 64 whitespace values with high duplication (dedup path)
+  ws_dup <- rep(c(" [M+H]+ ", " [M-H]- ", "  "), length.out = 90L)
+  expect_identical(
+    clean_chr(ws_dup),
+    rep(c("[M+H]+", "[M-H]-", NA_character_), length.out = 90L)
+  )
+  # >= 64 unique whitespace values (direct gsub path)
+  ws_uniq <- paste0(" val_", seq_len(70L), " ")
+  expect_identical(clean_chr(ws_uniq), paste0("val_", seq_len(70L)))
+
+  # parse_polarity_values integer & double & non-atomic branches
+  expect_identical(
+    parse_pol(c(-1L, 0L, 1L, 2L, NA_integer_)),
+    c(-1L, 0L, 1L, NA_integer_, NA_integer_)
+  )
+  expect_identical(
+    parse_pol(c(-1, 0, 1, 1.5, NA_real_)),
+    c(-1L, 0L, 1L, NA_integer_, NA_integer_)
+  )
+  expect_identical(parse_pol(c(TRUE, FALSE)), c(NA_integer_, NA_integer_))
+
+  # validate_numeric_column empty & Inf fast-path
+  expect_identical(
+    val_num(numeric(0), "x", function(v) v > 0, "positive", min_bound = 0),
+    numeric(0)
+  )
+  expect_error(
+    val_num(c(1, Inf), "x", function(v) v > 0, "positive", min_bound = 0),
+    "positive"
+  )
+  expect_identical(val_pmz(numeric(0), "precursor_mz"), numeric(0))
+
+  # validate_polarity_column integer branches (with and without NA)
+  expect_identical(val_pol(c(-1L, 0L, 1L)), c(-1L, 0L, 1L))
+  expect_error(val_pol(c(-2L, 1L)), "in \\{-1, 0, 1\\}")
+  expect_identical(val_pol(c(-1L, 0L, NA_integer_)), c(-1L, 0L, NA_integer_))
+  expect_error(val_pol(c(0L, 2L, NA_integer_)), "in \\{-1, 0, 1\\}")
+  expect_identical(val_pol(integer(0)), integer(0))
+
+  # validate_charge_column integer fast-path and charge-only metadata table
+  expect_identical(val_chg(c(1L, 2L, NA_integer_)), c(1L, 2L, NA_integer_))
+  expect_error(val_chg(c(0L, 1L)), "32-bit integers")
+  chg_only_df <- make_valid_spectra_df()
+  chg_only_df$polarity <- NULL
+  expect_identical(
+    validate_spectra_df(chg_only_df, check_metadata = TRUE),
+    chg_only_df
+  )
+  chg_only_bad <- chg_only_df
+  chg_only_bad$precursorCharge <- c(0L, 1L)
+  expect_error(
+    validate_spectra_df(chg_only_bad, check_metadata = TRUE),
+    "32-bit integers"
+  )
+
+  # toupper_if_needed skips uppercase ASCII and handles lowercase
+  upper_ik <- c("RYYVLZVUVIJVGH-UHFFFAOYSA-N", NA_character_)
+  expect_identical(toupper_opt(upper_ik), upper_ik)
+  expect_identical(toupper_opt(c("abc-def")), "ABC-DEF")
+
+  # normalize_precursor_charge integer path with NA
+  expect_identical(norm_chg(c(NA_integer_, 2L), TRUE, 1L), c(1L, 2L))
+  expect_error(norm_chg(c(-1L, 2L), TRUE, 1L), "positive charges")
+  expect_identical(norm_chg(c(NA_real_, -2), FALSE, -1L), c(-1L, -2L))
+})

@@ -31,7 +31,7 @@ spectra_to_df <- function(spectra) {
 
   n_spec <- length(spectra)
   cols <- as.list(Spectra::spectraData(spectra))
-  is_s4_list <- vapply(cols, inherits, logical(1), "List")
+  is_s4_list <- vapply(cols, inherits, logical(1), "List", USE.NAMES = FALSE)
   if (any(is_s4_list)) {
     cols[is_s4_list] <- lapply(cols[is_s4_list], as.list)
   }
@@ -39,8 +39,30 @@ spectra_to_df <- function(spectra) {
     cols$mz <- list()
     cols$intensity <- list()
   } else {
-    cols$mz <- as.list(Spectra::mz(spectra))
-    cols$intensity <- as.list(Spectra::intensity(spectra))
+    pks <- Spectra::peaksData(
+      spectra,
+      columns = SCHEMA_PEAK_COLS,
+      return.type = "list"
+    )
+    if (all(vapply(pks, is.double, logical(1), USE.NAMES = FALSE))) {
+      cols$mz <- lapply(pks, `[`, quote(expr = ), 1L)
+      cols$intensity <- lapply(pks, `[`, quote(expr = ), 2L)
+    } else {
+      cols$mz <- lapply(pks, function(m) {
+        v <- m[, 1L]
+        if (!is.double(v)) {
+          storage.mode(v) <- "double"
+        }
+        v
+      })
+      cols$intensity <- lapply(pks, function(m) {
+        v <- m[, 2L]
+        if (!is.double(v)) {
+          storage.mode(v) <- "double"
+        }
+        v
+      })
+    }
   }
 
   attr(cols, "row.names") <- .set_row_names(n_spec)
@@ -81,7 +103,7 @@ df_to_spectra <- function(df, validate = TRUE) {
   validate_single_flag(validate, "validate")
   if (isTRUE(validate)) {
     validate_spectra_df(df, check_metadata = FALSE)
-  } else if (!is.data.frame(df) || !all(c("mz", "intensity") %in% names(df))) {
+  } else if (!is.data.frame(df) || !all(SCHEMA_PEAK_COLS %in% names(df))) {
     stop(
       "df must be a data.frame containing 'mz' and 'intensity' columns.",
       call. = FALSE
