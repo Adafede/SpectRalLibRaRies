@@ -691,6 +691,33 @@ test_that("harmonize_spectra_df flattens mixed synonyms and checks bad chg", {
       "finite non-zero 32-bit integers"
     )
   }
+
+  # Valid and wrong-sign double-storage precursorCharge vectors
+  dbl_pos_df <- raw_df
+  dbl_pos_df$precursorCharge <- c(1, NA_real_)
+  expect_identical(
+    harmonize_spectra_df(dbl_pos_df, polarity = "pos")$precursorCharge,
+    c(1L, 1L)
+  )
+  dbl_neg_df <- raw_df
+  dbl_neg_df$precursorCharge <- c(-2, NA_real_)
+  dbl_neg_df$polarity <- c(0L, 0L)
+  expect_identical(
+    harmonize_spectra_df(dbl_neg_df, polarity = "neg")$precursorCharge,
+    c(-2L, -1L)
+  )
+  dbl_bad_pos <- raw_df
+  dbl_bad_pos$precursorCharge <- c(-1, 1)
+  expect_error(
+    harmonize_spectra_df(dbl_bad_pos, polarity = "pos"),
+    "Inconsistent 'precursorCharge' for positive polarity"
+  )
+  dbl_bad_neg <- raw_df
+  dbl_bad_neg$precursorCharge <- c(1, -1)
+  expect_error(
+    harmonize_spectra_df(dbl_bad_neg, polarity = "neg"),
+    "Inconsistent 'precursorCharge' for negative polarity"
+  )
 })
 
 test_that("validation guards reject malformed chunks, dims, dupes, and types", {
